@@ -49,6 +49,7 @@ extern "C" {
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
+#include <cstdlib>
 #include <deque>
 #include <functional>
 #include <map>
@@ -6016,7 +6017,8 @@ namespace
         uint64_t nowMs,
         uint64_t rttMs,
         std::atomic<uint32_t>* nackSentCounter = nullptr,
-        std::atomic<uint64_t>* activeKeyNackUntilMs = nullptr)
+        std::atomic<uint64_t>* activeKeyNackUntilMs = nullptr,
+        uint64_t nackSuppressCapMs = 0)
     {
         if (!transport ||
             transport->GetTransportRoute() == static_cast<int32_t>(TransportRoute::CloudRelay))
@@ -6025,20 +6027,24 @@ namespace
         }
         const bool lan = transport->GetTransportRoute() == static_cast<int32_t>(TransportRoute::LanIPv4);
         bool sentAny = false;
+        int sentCount = 0;
 
-        for (auto it = pending.rbegin(); it != pending.rend(); ++it)
+        for (auto it = pending.begin(); it != pending.end() && sentCount < 2; ++it)
         {
             auto& pf = it->second;
-            if (!pf.isKeyFrame || pf.totalChunks < 2 || pf.receivedCount >= pf.totalChunks) continue;
+            if (pf.totalChunks < 2 || pf.receivedCount >= pf.totalChunks) continue;
 
 
-            if (pf.nackAttempts >= 5) break;
+            // Both key frames and P frames may need to survive a multi-second
+            // direct-path socket rebuild; keep retrying until the 6s repair
+            // deadline instead of jumping to a newer keyframe too early.
+            if (pf.nackAttempts >= 48) continue;
             const uint64_t idleMs = (nowMs >= pf.lastChunkMs) ? (nowMs - pf.lastChunkMs) : 0ULL;
             const bool newerFrameArrived = (maxSeenFrameId > it->first);
             const auto [reorderTriggerMs, stallTriggerMs, nackRetryMs] = video::NackTiming(lan, it->first, rttMs);
             const bool ready = (newerFrameArrived && idleMs >= reorderTriggerMs) || (idleMs >= stallTriggerMs);
-            if (!ready) break;
-            if (pf.lastNackMs != 0 && nowMs >= pf.lastNackMs && (nowMs - pf.lastNackMs) < nackRetryMs) break;
+            if (!ready) continue;
+            if (pf.lastNackMs != 0 && nowMs >= pf.lastNackMs && (nowMs - pf.lastNackMs) < nackRetryMs) continue;
 
             proto::VideoKeyChunkNackPayload nack{};
             nack.frameId = it->first;
@@ -6062,17 +6068,185 @@ namespace
                 if (nackSentCounter) nackSentCounter->fetch_add(1, std::memory_order_relaxed);
 
 
-                if (activeKeyNackUntilMs && pf.nackAttempts == 1)
+                if (activeKeyNackUntilMs)
                 {
-                    activeKeyNackUntilMs->store(
-                        nowMs + std::clamp<uint64_t>(rttMs + 220ULL, 260ULL, 650ULL),
-                        std::memory_order_relaxed);
+                    const uint64_t proposed =
+                        nowMs + std::clamp<uint64_t>(rttMs + 220ULL, 260ULL, 650ULL);
+                    // Never let repeated NACKs push the IDR suppression past a
+                    // hard cap, otherwise severe loss starves IDR forever.
+                    const uint64_t capped =
+                        nackSuppressCapMs ? (std::min)(proposed, nackSuppressCapMs) : proposed;
+                    activeKeyNackUntilMs->store(capped, std::memory_order_relaxed);
                 }
                 sentAny = true;
+                ++sentCount;
             }
-            break;
         }
         return sentAny;
+    }
+
+    bool ClientOsdTelemetryFlag()
+    {
+#if defined(_MSC_VER)
+        char* value = nullptr;
+        size_t length = 0;
+        if (_dupenv_s(&value, &length, "OSMIUM_CLIENT_OSD_TELEMETRY") != 0 || !value) return false;
+        const bool enabled = value[0] == '1' || value[0] == 't' || value[0] == 'T' ||
+                             value[0] == 'y' || value[0] == 'Y';
+        std::free(value);
+        return enabled;
+#else
+        const char* value = std::getenv("OSMIUM_CLIENT_OSD_TELEMETRY");
+        return value && (value[0] == '1' || value[0] == 't' || value[0] == 'T' ||
+                         value[0] == 'y' || value[0] == 'Y');
+#endif
+    }
+
+    template <typename Queue>
+    uint32_t FindMissingFrameId(const Queue& queue, uint32_t lastFedFrameId)
+    {
+        uint32_t missingFrameId = lastFedFrameId + 1;
+        for (const auto& queued : queue)
+        {
+            if (queued.frameId == missingFrameId)
+            {
+                ++missingFrameId;
+                continue;
+            }
+            if (queued.frameId > missingFrameId) break;
+        }
+        return missingFrameId;
+    }
+
+    template <typename Queue, typename PendingMap>
+    uint32_t MissingFrameResendId(const Queue& queue, uint32_t lastFedFrameId,
+                                  const PendingMap& pending, uint32_t maxSeenFrameId)
+    {
+        const uint32_t missingFrameId = FindMissingFrameId(queue, lastFedFrameId);
+        if (maxSeenFrameId <= missingFrameId) return 0;
+        if (pending.find(missingFrameId) != pending.end()) return 0;
+        return missingFrameId;
+    }
+
+    template <typename Queue, typename PendingMap>
+    uint64_t ComputeRepairHoldUntilMs(const Queue& queue, uint32_t lastFedFrameId,
+                                      const PendingMap& pending, uint64_t nowMs, uint64_t rttMs,
+                                      uint32_t resendFrameId, uint64_t resendHoldUntilMs,
+                                      uint32_t lossX100)
+    {
+        const uint32_t missingFrameId = FindMissingFrameId(queue, lastFedFrameId);
+        uint64_t holdUntilMs =
+            (missingFrameId == resendFrameId && resendHoldUntilMs > nowMs) ? resendHoldUntilMs : 0;
+        auto first = pending.find(missingFrameId);
+        if (first == pending.end()) return holdUntilMs;
+        if (first->second.totalChunks < 2 ||
+            first->second.receivedCount >= first->second.totalChunks)
+        {
+            return holdUntilMs;
+        }
+        const uint64_t maxWindowMs = video::MaxRepairWindowMs(lossX100);
+        for (auto pit = first; pit != pending.end(); ++pit)
+        {
+            const auto& pf = pit->second;
+            if (pf.totalChunks < 2 || pf.receivedCount >= pf.totalChunks) continue;
+            const uint64_t deadlineMs =
+                pf.isKeyFrame
+                    ? video::KeyframeRepairDeadlineMs(pf.createdMs, pf.lastChunkMs, pf.lastNackMs, rttMs, maxWindowMs)
+                    : video::PFrameRepairDeadlineMs(pf.createdMs, pf.lastChunkMs, pf.lastNackMs, rttMs, maxWindowMs);
+            if (deadlineMs > nowMs) holdUntilMs = (std::max)(holdUntilMs, deadlineMs);
+        }
+        return holdUntilMs;
+    }
+
+    template <typename Queue, typename PendingMap>
+    uint64_t ComputeKeyframeHoldUntilMs(const Queue& queue, uint32_t lastFedFrameId,
+                                        const PendingMap& pending, uint64_t nowMs, uint64_t rttMs,
+                                        uint32_t incomingKeyframeId, uint32_t resendFrameId,
+                                        uint64_t resendHoldUntilMs, uint32_t lossX100)
+    {
+        // LastFedFrameId lags the receive queue under jitter/backlog. Skip the
+        // already-queued contiguous frames to find the frame that actually
+        // blocks decode; only that frame's pending repair justifies holding the
+        // incoming keyframe.
+        const uint32_t missingFrameId = FindMissingFrameId(queue, lastFedFrameId);
+        if (missingFrameId >= incomingKeyframeId) return 0;
+
+        uint64_t holdUntilMs = 0;
+        if (missingFrameId == resendFrameId && resendHoldUntilMs > nowMs)
+        {
+            holdUntilMs = resendHoldUntilMs;
+        }
+        auto pit = pending.find(missingFrameId);
+        if (pit == pending.end() || pit->second.totalChunks < 2 ||
+            pit->second.receivedCount >= pit->second.totalChunks)
+        {
+            return holdUntilMs;
+        }
+        const uint64_t maxWindowMs = video::MaxRepairWindowMs(lossX100);
+        for (; pit != pending.end() && pit->first < incomingKeyframeId; ++pit)
+        {
+            const auto& pf = pit->second;
+            if (pf.totalChunks < 2 || pf.receivedCount >= pf.totalChunks) continue;
+            const uint64_t deadlineMs =
+                pf.isKeyFrame
+                    ? video::KeyframeRepairDeadlineMs(pf.createdMs, pf.lastChunkMs, pf.lastNackMs, rttMs, maxWindowMs)
+                    : video::PFrameRepairDeadlineMs(pf.createdMs, pf.lastChunkMs, pf.lastNackMs, rttMs, maxWindowMs);
+            if (deadlineMs > nowMs) holdUntilMs = (std::max)(holdUntilMs, deadlineMs);
+        }
+        return holdUntilMs;
+    }
+
+    void SendFrameResendRequest(OsmiumTransport* transport, uint32_t frameId)
+    {
+        if (!transport || frameId == 0) return;
+        proto::VideoFrameResendPayload req{};
+        req.hdr.type = static_cast<uint8_t>(proto::AppPacketType::VideoFrameResend);
+        req.frameId = frameId;
+        transport->SendEncrypted(proto::AppPacketType::VideoFrameResend, &req, sizeof(req));
+    }
+
+    void SendClientVideoStats(OsmiumTransport* transport, const OsmiumClientStats& stats,
+                              uint32_t stalePurgeDroppedFrames, uint32_t queueDroppedFrames,
+                              uint32_t gateDroppedFrames, uint32_t decodeFailures,
+                              uint32_t& sequence)
+    {
+        static const bool enabled = ClientOsdTelemetryFlag();
+        if (!transport || !enabled) return;
+        proto::ClientVideoStatsPayload report{};
+        report.hdr.type = static_cast<uint8_t>(proto::AppPacketType::ClientVideoStats);
+        report.sequence = sequence++;
+        report.receivedFrames = stats.receivedFrames;
+        report.decodedFrames = stats.decodedFrames;
+        report.renderedFrames = stats.renderedFrames;
+        report.droppedFrames = stats.droppedFrames;
+        report.stalePurgeDroppedFrames = stalePurgeDroppedFrames;
+        report.queueDroppedFrames = queueDroppedFrames;
+        report.gateDroppedFrames = gateDroppedFrames;
+        report.decodeFailures = decodeFailures;
+        report.fps = stats.fps;
+        report.bitrateMbps = stats.bitrateMbps;
+        report.decodeLatencyMs = stats.decodeLatencyMs;
+        report.rttMs = stats.rttMs;
+        report.videoWidth = stats.videoWidth;
+        report.videoHeight = stats.videoHeight;
+        report.nativeWidth = stats.nativeWidth;
+        report.nativeHeight = stats.nativeHeight;
+        report.transportRoute = stats.transportRoute;
+        report.localPort = stats.localPort;
+        report.packetLossPercent = stats.packetLossPercent;
+        report.receivedPackets = stats.receivedPackets;
+        report.lostPackets = stats.lostPackets;
+        report.activeDisplayIndex = stats.activeDisplayIndex;
+        report.mouseMode = stats.mouseMode;
+        report.virtualMouseEngaged = stats.virtualMouseEngaged;
+        report.enableHdr = stats.enableHdr;
+        report.enableYuv444 = stats.enableYuv444;
+        report.linkSilentMs = stats.linkSilentMs;
+        std::memcpy(report.codecName, stats.codecName, sizeof(report.codecName));
+        std::memcpy(report.decoderName, stats.decoderName, sizeof(report.decoderName));
+        std::memcpy(report.peerEndpoint, stats.peerEndpoint, sizeof(report.peerEndpoint));
+        std::memcpy(report.localEndpoint, stats.localEndpoint, sizeof(report.localEndpoint));
+        transport->SendEncrypted(proto::AppPacketType::ClientVideoStats, &report, sizeof(report));
     }
 
     void EmbeddedClientCallbackLoop(EmbeddedClientContext* ctx)
@@ -6168,6 +6342,13 @@ namespace
         uint32_t maxSeenFrameId = 0;
         uint64_t lastStalePurgeMs = NowMillis();
         uint64_t lastKeyNackCheckMs = lastStalePurgeMs;
+        uint64_t lastFrameResendCheckMs = lastKeyNackCheckMs;
+        uint64_t lastFrameResendSentMs = 0;
+        uint64_t frameResendFirstMs = 0;
+        uint64_t resendHoldUntilMs = 0;
+        uint64_t nackSuppressCapMs = 0;
+        uint32_t resendFrameId = 0;
+        uint32_t rejectedResendFrameId = 0;
         uint64_t lastStaleKeyLogMs = 0;
         uint64_t lastPingMs = 0;
         uint64_t lastMuxAudioPingMs = 0;
@@ -6246,7 +6427,61 @@ namespace
                     nowMs,
                     ctx->transport->GetLastRttMs(),
                     &ctx->keyNackSent,
-                    &ctx->activeKeyNackUntilMs);
+                    &ctx->activeKeyNackUntilMs,
+                    nackSuppressCapMs);
+            }
+            if (nowMs - lastFrameResendCheckMs >= 80ULL)
+            {
+                lastFrameResendCheckMs = nowMs;
+                uint32_t missingFrameId = 0;
+                {
+                    std::lock_guard<std::mutex> ql(ctx->queueMutex);
+                    missingFrameId = MissingFrameResendId(
+                        ctx->frameQueue, ctx->decodeGate.LastFedFrameId(), pending, maxSeenFrameId);
+                }
+                if (missingFrameId == rejectedResendFrameId) missingFrameId = 0;
+                if (missingFrameId == 0)
+                {
+                    resendFrameId = 0;
+                    resendHoldUntilMs = 0;
+                }
+                else
+                {
+                    const uint32_t lossX100 = ctx->transport->GetRecentLossPercentX100();
+                    const uint64_t kMaxFrameResendWindowMs = video::MaxRepairWindowMs(lossX100);
+                    if (missingFrameId != resendFrameId)
+                    {
+                        resendFrameId = missingFrameId;
+                        frameResendFirstMs = nowMs;
+                        resendHoldUntilMs = nowMs + kMaxFrameResendWindowMs;
+                        nackSuppressCapMs = nowMs + kMaxFrameResendWindowMs;
+                        lastFrameResendSentMs = 0;
+                    }
+                    if (nowMs >= frameResendFirstMs + 60ULL &&
+                        nowMs - frameResendFirstMs <= kMaxFrameResendWindowMs &&
+                        (lastFrameResendSentMs == 0 ||
+                         nowMs - lastFrameResendSentMs >= 180ULL))
+                    {
+                        lastFrameResendSentMs = nowMs;
+                        SendFrameResendRequest(ctx->transport, missingFrameId);
+                        const uint64_t proposed =
+                            nowMs + std::clamp<uint64_t>(
+                                        static_cast<uint64_t>(ctx->transport->GetLastRttMs()) + 220ULL,
+                                        260ULL, 650ULL);
+                        ctx->activeKeyNackUntilMs.store(
+                            nackSuppressCapMs ? (std::min)(proposed, nackSuppressCapMs) : proposed,
+                            std::memory_order_relaxed);
+                    }
+                }
+                uint64_t repairHoldUntilMs = 0;
+                {
+                    std::lock_guard<std::mutex> ql(ctx->queueMutex);
+                    repairHoldUntilMs = ComputeRepairHoldUntilMs(
+                        ctx->frameQueue, ctx->decodeGate.LastFedFrameId(), pending, nowMs,
+                        ctx->transport->GetLastRttMs(), resendFrameId, resendHoldUntilMs,
+                        ctx->transport->GetRecentLossPercentX100());
+                    ctx->decodeGate.SetKeyframeHoldUntil(repairHoldUntilMs, nowMs);
+                }
             }
             if (!pending.empty() && (nowMs - lastStalePurgeMs) >= 40)
             {
@@ -6254,14 +6489,13 @@ namespace
                 const uint64_t rtt = ctx->transport->GetLastRttMs();
                 const bool isRelay =
                     (ctx->transport->GetTransportRoute() == static_cast<int32_t>(TransportRoute::CloudRelay));
-                const uint64_t pStaleTimeoutMs = std::clamp<uint64_t>(rtt * 3ULL + 100ULL, 150ULL, 650ULL);
                 bool purged = false;
                 for (auto it = pending.begin(); it != pending.end();)
                 {
                     const auto& frame = it->second;
                     const uint64_t deadlineMs = frame.isKeyFrame && !isRelay
                         ? video::KeyframeRepairDeadlineMs(frame.createdMs, frame.lastChunkMs, frame.lastNackMs, rtt)
-                        : frame.createdMs + pStaleTimeoutMs;
+                        : video::PFrameRepairDeadlineMs(frame.createdMs, frame.lastChunkMs, frame.lastNackMs, rtt);
                     if (nowMs > deadlineMs)
                     {
                         if (it->second.isKeyFrame)
@@ -6318,6 +6552,19 @@ namespace
                 ctx->lastRecvAnyPktMs.store(nowMs, std::memory_order_relaxed);
                 ctx->bytesRecvWindow.fetch_add(plain.size());
                 auto type = static_cast<proto::AppPacketType>(plain[0]);
+                if (type == proto::AppPacketType::VideoFrameResendReject &&
+                    plain.size() >= sizeof(proto::VideoFrameResendPayload))
+                {
+                    const auto* reject = reinterpret_cast<const proto::VideoFrameResendPayload*>(plain.data());
+                    rejectedResendFrameId = reject->frameId;
+                    pending.erase(reject->frameId);
+                    if (resendFrameId == reject->frameId)
+                    {
+                        resendFrameId = 0;
+                        resendHoldUntilMs = 0;
+                    }
+                    continue;
+                }
 
                 const bool isVideoData =
                     (type == proto::AppPacketType::VideoChunk && plain.size() > sizeof(proto::VideoChunkHeader));
@@ -6374,7 +6621,14 @@ namespace
                         uint32_t queueDropped;
                         {
                             std::lock_guard<std::mutex> ql(ctx->queueMutex);
-                            queueDropped = ctx->decodeGate.Enqueue(ctx->frameQueue, std::move(frame));
+                            const uint64_t keyframeHoldUntilMs = frame.isKeyFrame
+                                ? ComputeKeyframeHoldUntilMs(
+                                      ctx->frameQueue, ctx->decodeGate.LastFedFrameId(), pending, nowMs,
+                                      ctx->transport->GetLastRttMs(), frame.frameId, resendFrameId,
+                                      resendHoldUntilMs, ctx->transport->GetRecentLossPercentX100())
+                                : 0;
+                            queueDropped = ctx->decodeGate.Enqueue(
+                                ctx->frameQueue, std::move(frame), nowMs, keyframeHoldUntilMs);
                         }
                         if (queueDropped)
                         {
@@ -6931,6 +7185,7 @@ namespace
         uint64_t backlogSinceMs = 0;
         uint32_t idrRetryCount = 0;
         uint64_t lastStatsMs = NowMillis();
+        uint32_t clientStatsSequence = 0;
         uint64_t lastDiagMs = lastStatsMs;
         uint64_t lastWaitKeyLogMs = 0;
         uint32_t diagPrevRendered = 0;
@@ -7172,7 +7427,12 @@ namespace
                         decMs,
                         videoFailure,
                         output,
-                        queuedAfterPop > 0 && (headIsKey || headFrameId == nextFrame.frameId + 1U),
+                        // Only enter catch-up presentation for a real backlog.
+                        // A single queued frame is normal reordering; treating it
+                        // as catch-up makes every present use DO_NOT_WAIT and
+                        // defer, which drops the rendered frame rate after a
+                        // loss episode even though decoding keeps up.
+                        queuedAfterPop >= 3 && (headIsKey || headFrameId == nextFrame.frameId + 1U),
                         nextFrame.frameId);
 
                     const auto processEndUs = NowMicros();
@@ -7255,6 +7515,15 @@ namespace
                 CopyStringSafe(stats.localEndpoint, sizeof(stats.localEndpoint),
                                ctx->transport->GetLocalEndpointString());
                 renderedWindow = 0;
+
+                SendClientVideoStats(
+                    ctx->transport, stats,
+                    ctx->reasmStalePurgedP.load(std::memory_order_relaxed) +
+                        ctx->reasmStalePurgedKey.load(std::memory_order_relaxed),
+                    ctx->gateQueueDropped.load(std::memory_order_relaxed),
+                    ctx->gateSelectDropped.load(std::memory_order_relaxed),
+                    ctx->decodeFailCount.load(std::memory_order_relaxed),
+                    clientStatsSequence);
 
                 if (ctx->callbacks.onStatsUpdated)
                 {
@@ -9480,6 +9749,10 @@ OSMIUM_API int32_t Osmium_RunClientSession(
     SessionVideoDecodeGate decodeGate;
     std::atomic<uint32_t> receivedFrames{0};
     std::atomic<uint32_t> droppedFrames{0};
+    std::atomic<uint32_t> stalePurgeDroppedFrames{0};
+    std::atomic<uint32_t> queueDroppedFrames{0};
+    std::atomic<uint32_t> gateDroppedFrames{0};
+    std::atomic<uint32_t> decodeFailureCount{0};
     std::atomic<uint64_t> bytesRecvWindow{0};
     std::atomic<bool> remoteEnded{false};
     std::mutex remoteEndReasonMutex;
@@ -9494,6 +9767,12 @@ OSMIUM_API int32_t Osmium_RunClientSession(
         uint32_t maxSeenFrameId = 0;
         uint64_t lastStalePurgeMs = NowMillis();
         uint64_t lastKeyNackCheckMs = lastStalePurgeMs;
+        uint64_t lastFrameResendCheckMs = lastKeyNackCheckMs;
+        uint64_t lastFrameResendSentMs = 0;
+        uint64_t frameResendFirstMs = 0;
+        uint64_t resendHoldUntilMs = 0;
+        uint32_t resendFrameId = 0;
+        uint32_t rejectedResendFrameId = 0;
         uint64_t lastAudioFeedbackMs = 0;
         uint64_t lastPingMs = 0;
         std::vector<uint8_t> plain;
@@ -9538,19 +9817,63 @@ OSMIUM_API int32_t Osmium_RunClientSession(
                 lastKeyNackCheckMs = nowMs;
                 SendKeyframeNacksIfNeeded(t, pending, maxSeenFrameId, nowMs, t->GetLastRttMs());
             }
+            if (nowMs - lastFrameResendCheckMs >= 80ULL)
+            {
+                lastFrameResendCheckMs = nowMs;
+                uint32_t missingFrameId = 0;
+                {
+                    std::lock_guard<std::mutex> ql(queueMutex);
+                    missingFrameId = MissingFrameResendId(
+                        frameQueue, decodeGate.LastFedFrameId(), pending, maxSeenFrameId);
+                }
+                if (missingFrameId == rejectedResendFrameId) missingFrameId = 0;
+                if (missingFrameId == 0)
+                {
+                    resendFrameId = 0;
+                    resendHoldUntilMs = 0;
+                }
+                else
+                {
+                    const uint32_t lossX100 = t->GetRecentLossPercentX100();
+                    const uint64_t kMaxFrameResendWindowMs = video::MaxRepairWindowMs(lossX100);
+                    if (missingFrameId != resendFrameId)
+                    {
+                        resendFrameId = missingFrameId;
+                        frameResendFirstMs = nowMs;
+                        resendHoldUntilMs = nowMs + kMaxFrameResendWindowMs;
+                        lastFrameResendSentMs = 0;
+                    }
+                    if (nowMs >= frameResendFirstMs + 60ULL &&
+                        nowMs - frameResendFirstMs <= kMaxFrameResendWindowMs &&
+                        (lastFrameResendSentMs == 0 ||
+                         nowMs - lastFrameResendSentMs >= 180ULL))
+                    {
+                        lastFrameResendSentMs = nowMs;
+                        SendFrameResendRequest(t, missingFrameId);
+                    }
+                }
+                uint64_t repairHoldUntilMs = 0;
+                {
+                    std::lock_guard<std::mutex> ql(queueMutex);
+                    repairHoldUntilMs = ComputeRepairHoldUntilMs(
+                        frameQueue, decodeGate.LastFedFrameId(), pending, nowMs,
+                        t->GetLastRttMs(), resendFrameId, resendHoldUntilMs,
+                        t->GetRecentLossPercentX100());
+                    decodeGate.SetKeyframeHoldUntil(repairHoldUntilMs, nowMs);
+                }
+            }
             if (!pending.empty() && (nowMs - lastStalePurgeMs) >= 40)
             {
                 lastStalePurgeMs = nowMs;
                 const uint64_t rtt = t->GetLastRttMs();
                 const bool isRelay = (t->GetTransportRoute() == static_cast<int32_t>(TransportRoute::CloudRelay));
-                const uint64_t pStaleTimeoutMs = std::clamp<uint64_t>(rtt * 3ULL + 100ULL, 150ULL, 650ULL);
                 bool purged = false;
                 for (auto it = pending.begin(); it != pending.end();)
                 {
                     const auto& frame = it->second;
                     const uint64_t deadlineMs = frame.isKeyFrame && !isRelay
                         ? video::KeyframeRepairDeadlineMs(frame.createdMs, frame.lastChunkMs, frame.lastNackMs, rtt)
-                        : frame.createdMs + pStaleTimeoutMs;
+                        : video::PFrameRepairDeadlineMs(frame.createdMs, frame.lastChunkMs, frame.lastNackMs, rtt);
                     if (nowMs > deadlineMs)
                     {
                         it = pending.erase(it);
@@ -9564,12 +9887,26 @@ OSMIUM_API int32_t Osmium_RunClientSession(
                 if (purged)
                 {
                     droppedFrames.fetch_add(1);
+                    stalePurgeDroppedFrames.fetch_add(1);
                 }
             }
             if (r == 0 || plain.size() < sizeof(proto::AppPacketHeader)) continue;
 
             bytesRecvWindow.fetch_add(plain.size());
             auto type = static_cast<proto::AppPacketType>(plain[0]);
+            if (type == proto::AppPacketType::VideoFrameResendReject &&
+                plain.size() >= sizeof(proto::VideoFrameResendPayload))
+            {
+                const auto* reject = reinterpret_cast<const proto::VideoFrameResendPayload*>(plain.data());
+                rejectedResendFrameId = reject->frameId;
+                pending.erase(reject->frameId);
+                if (resendFrameId == reject->frameId)
+                {
+                    resendFrameId = 0;
+                    resendHoldUntilMs = 0;
+                }
+                continue;
+            }
 
             const bool isVideoData =
                 (type == proto::AppPacketType::VideoChunk && plain.size() > sizeof(proto::VideoChunkHeader));
@@ -9615,9 +9952,17 @@ OSMIUM_API int32_t Osmium_RunClientSession(
                     uint32_t queueDropped;
                     {
                         std::lock_guard<std::mutex> ql(queueMutex);
-                        queueDropped = decodeGate.Enqueue(frameQueue, std::move(frame));
+                        const uint64_t keyframeHoldUntilMs = frame.isKeyFrame
+                            ? ComputeKeyframeHoldUntilMs(
+                                  frameQueue, decodeGate.LastFedFrameId(), pending, nowMs,
+                                  t->GetLastRttMs(), frame.frameId, resendFrameId, resendHoldUntilMs,
+                                  t->GetRecentLossPercentX100())
+                            : 0;
+                        queueDropped =
+                            decodeGate.Enqueue(frameQueue, std::move(frame), nowMs, keyframeHoldUntilMs);
                     }
                     if (queueDropped) droppedFrames.fetch_add(queueDropped);
+                    if (queueDropped) queueDroppedFrames.fetch_add(queueDropped);
                     queueCv.notify_one();
                 }
             }
@@ -9702,6 +10047,7 @@ OSMIUM_API int32_t Osmium_RunClientSession(
     };
     uint64_t lastIdrReqMs = 0, lastStatsMs = NowMillis(), lastGamepadPollMs = 0;
     uint64_t lastDecodeFailureReportMs = 0;
+    uint32_t clientStatsSequence = 0;
 
     while (!g_ClientStopRequested.load() && !remoteEnded.load())
     {
@@ -9755,7 +10101,11 @@ OSMIUM_API int32_t Osmium_RunClientSession(
             if (queuedAfterPop) queuedHead = frameQueue.front().frameId;
             newerFrameReady = hasFrame && !frameQueue.empty() &&
                 (frameQueue.front().isKeyFrame || frameQueue.front().frameId == nextFrame.frameId + 1U);
-            if (gateDropped != 0) droppedFrames.fetch_add(gateDropped);
+            if (gateDropped != 0)
+            {
+                droppedFrames.fetch_add(gateDropped);
+                gateDroppedFrames.fetch_add(gateDropped);
+            }
         }
 
         if (!hasFrame)
@@ -9810,6 +10160,7 @@ OSMIUM_API int32_t Osmium_RunClientSession(
                 }
                 if (!ok || videoFailure)
                 {
+                    decodeFailureCount.fetch_add(1);
                     if (videoFailure)
                     {
                         std::lock_guard<std::mutex> lock(queueMutex);
@@ -9846,6 +10197,14 @@ OSMIUM_API int32_t Osmium_RunClientSession(
             CopyStringSafe(stats.codecName, sizeof(stats.codecName), decoder.GetCodecName());
             CopyStringSafe(stats.decoderName, sizeof(stats.decoderName), decoder.GetDecoderName());
             renderedWindow = 0;
+
+            SendClientVideoStats(
+                t, stats,
+                stalePurgeDroppedFrames.load(std::memory_order_relaxed),
+                queueDroppedFrames.load(std::memory_order_relaxed),
+                gateDroppedFrames.load(std::memory_order_relaxed),
+                decodeFailureCount.load(std::memory_order_relaxed),
+                clientStatsSequence);
 
             if (callbacks && callbacks->onStatsUpdated) callbacks->onStatsUpdated(&stats);
         }

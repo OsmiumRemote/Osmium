@@ -334,20 +334,22 @@ namespace osmium::mobile
     size_t VideoReassembler::CollectKeyframeNack(uint64_t nowMs, uint32_t rttMs,
                                                  proto::VideoKeyChunkNackPayload& out, bool& outFirstAttempt, bool lan)
     {
-        // Same timing as the desktop client: NACK once the keyframe goes idle (sooner when newer
-        // frames already overtook it), retry after about one RTT, at most 5 rounds.
+        // Same timing as the desktop client: NACK once a frame goes idle (sooner when newer
+        // frames already overtook it), retry after about one RTT, at most 5 rounds. Both key
+        // frames and P frames are repaired; a lost P chunk used to freeze decode until the
+        // next IDR.
         outFirstAttempt = false;
 
-        for (auto it = m_Pending.rbegin(); it != m_Pending.rend(); ++it)
+        for (auto it = m_Pending.begin(); it != m_Pending.end(); ++it)
         {
             auto& pf = it->second;
-            if (!pf.isKeyFrame || pf.totalChunks < 2 || pf.receivedCount >= pf.totalChunks) continue;
-            if (pf.nackAttempts >= 5) return 0;
+            if (pf.totalChunks < 2 || pf.receivedCount >= pf.totalChunks) continue;
+            if (pf.nackAttempts >= 48) continue;
             const uint64_t idleMs = (nowMs >= pf.lastChunkMs) ? (nowMs - pf.lastChunkMs) : 0ULL;
             const bool newerFrameArrived = (m_MaxSeenFrameId > it->first);
             const auto [reorderTriggerMs, stallTriggerMs, nackRetryMs] = video::NackTiming(lan, it->first, rttMs);
-            if (!((newerFrameArrived && idleMs >= reorderTriggerMs) || idleMs >= stallTriggerMs)) return 0;
-            if (pf.lastNackMs != 0 && nowMs >= pf.lastNackMs && (nowMs - pf.lastNackMs) < nackRetryMs) return 0;
+            if (!((newerFrameArrived && idleMs >= reorderTriggerMs) || idleMs >= stallTriggerMs)) continue;
+            if (pf.lastNackMs != 0 && nowMs >= pf.lastNackMs && (nowMs - pf.lastNackMs) < nackRetryMs) continue;
 
             out = {};
             out.hdr.type = static_cast<uint8_t>(proto::AppPacketType::VideoKeyChunkNack);
@@ -370,14 +372,13 @@ namespace osmium::mobile
 
     bool VideoReassembler::PurgeStale(uint64_t nowMs, uint32_t rttMs)
     {
-        const uint64_t pTimeoutMs = std::clamp<uint64_t>(static_cast<uint64_t>(rttMs) * 3ULL + 100ULL, 150ULL, 650ULL);
         bool purged = false;
         for (auto it = m_Pending.begin(); it != m_Pending.end();)
         {
             const auto& frame = it->second;
             const uint64_t deadlineMs = frame.isKeyFrame
                 ? video::KeyframeRepairDeadlineMs(frame.firstSeenMs, frame.lastChunkMs, frame.lastNackMs, rttMs)
-                : frame.firstSeenMs + pTimeoutMs;
+                : video::PFrameRepairDeadlineMs(frame.firstSeenMs, frame.lastChunkMs, frame.lastNackMs, rttMs);
             if (nowMs > deadlineMs)
             {
                 it = m_Pending.erase(it);

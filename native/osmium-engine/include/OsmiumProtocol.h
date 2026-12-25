@@ -77,7 +77,10 @@ namespace osmium::proto
         KcpSegment = 0x50,
         P2pUpgradeControl = 0x51,
         P2pPathProbe = 0x52,
-        ControlSuperScreen = 0x53
+        ControlSuperScreen = 0x53,
+        ClientVideoStats = 0x54,
+        VideoFrameResend = 0x55,
+        VideoFrameResendReject = 0x56
     };
 
     enum class VideoCodecId : uint8_t
@@ -265,6 +268,15 @@ namespace osmium::proto
 
     constexpr size_t kVideoKeyChunkNackHeaderSize = sizeof(AppPacketHeader) + 8;
 
+    // Ask the host to resend a cached whole frame when the client saw a frame
+    // id gap but never received any chunk of that frame (so it cannot build a
+    // normal per-chunk NACK mask).
+    struct VideoFrameResendPayload
+    {
+        AppPacketHeader hdr;
+        uint32_t frameId;
+    };
+
 
     struct VideoFecHeader
     {
@@ -306,6 +318,46 @@ namespace osmium::proto
         uint64_t hostTimeUs;
         uint16_t audioLossPermille;
         uint16_t playoutBufferMs;
+    };
+
+    // Client-side OSD/telemetry snapshot sent periodically so the host can
+    // correlate its timing/loss logs with what the client displays. All frame
+    // and packet counters are cumulative for the session.
+    struct ClientVideoStatsPayload
+    {
+        AppPacketHeader hdr;
+        uint32_t sequence;
+        uint32_t receivedFrames;
+        uint32_t decodedFrames;
+        uint32_t renderedFrames;
+        uint32_t droppedFrames;
+        uint32_t stalePurgeDroppedFrames;
+        uint32_t queueDroppedFrames;
+        uint32_t gateDroppedFrames;
+        uint32_t decodeFailures;
+        double fps;
+        double bitrateMbps;
+        double decodeLatencyMs;
+        uint32_t rttMs;
+        int32_t videoWidth;
+        int32_t videoHeight;
+        int32_t nativeWidth;
+        int32_t nativeHeight;
+        int32_t transportRoute;
+        int32_t localPort;
+        double packetLossPercent;
+        uint64_t receivedPackets;
+        uint64_t lostPackets;
+        int32_t activeDisplayIndex;
+        int32_t mouseMode;
+        int32_t virtualMouseEngaged;
+        int32_t enableHdr;
+        int32_t enableYuv444;
+        char codecName[32];
+        char decoderName[64];
+        char peerEndpoint[64];
+        char localEndpoint[64];
+        int32_t linkSilentMs;
     };
 
     struct AudioControlPayload
@@ -635,13 +687,22 @@ namespace osmium::proto
 
     constexpr size_t kMaxVideoChunkPayload = 1240;
     constexpr size_t kMaxLanVideoChunkPayload = 1380;
-    constexpr size_t kMaxWanVideoChunkPayload = 1072;
-    constexpr size_t kMaxWanCongestedVideoChunkPayload = 912;
+    // The measured P2P WAN path MTU is ~1024 bytes (DF probes at 1048 bytes
+    // are dropped outright while 1024-byte packets pass). With the 40-byte
+    // encrypted frame header, the 28/36-byte video/FEC header and 48 bytes
+    // for IPv6/UDP, a 900-byte shard keeps both chunk and FEC datagrams below
+    // that MTU instead of relying on IP fragmentation, which this path drops.
+    constexpr size_t kMaxWanVideoChunkPayload = 900;
+    constexpr size_t kMaxWanCongestedVideoChunkPayload = 800;
     constexpr size_t kMaxRelayVideoChunkPayload = 16384;
     static_assert(kMaxWanVideoChunkPayload + sizeof(EncryptedFrameHeader) + sizeof(VideoChunkHeader) + 48 <= 1200,
                   "WAN video datagrams must fit the 1200-byte QUIC/cellular safe MTU");
     static_assert(kMaxWanVideoChunkPayload + sizeof(EncryptedFrameHeader) + sizeof(VideoFecHeader) + 48 <= 1200,
                   "WAN FEC parity datagrams must fit the 1200-byte QUIC/cellular safe MTU");
+    static_assert(kMaxWanVideoChunkPayload + sizeof(EncryptedFrameHeader) + sizeof(VideoChunkHeader) + 48 <= 1024,
+                  "WAN video datagrams must fit the 1024-byte measured P2P path MTU");
+    static_assert(kMaxWanVideoChunkPayload + sizeof(EncryptedFrameHeader) + sizeof(VideoFecHeader) + 48 <= 1024,
+                  "WAN FEC parity datagrams must fit the 1024-byte measured P2P path MTU");
     static_assert(kMaxWanCongestedVideoChunkPayload < kMaxWanVideoChunkPayload,
                   "Congested WAN chunk size must step down below default WAN chunk size");
     static_assert(kMaxLanVideoChunkPayload + sizeof(EncryptedFrameHeader) + sizeof(VideoFecHeader) + 28 <= 1500,
