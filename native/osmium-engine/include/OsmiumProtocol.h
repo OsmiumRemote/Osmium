@@ -77,7 +77,8 @@ namespace osmium::proto
         KcpSegment = 0x50,
         P2pUpgradeControl = 0x51,
         P2pPathProbe = 0x52,
-        ControlSuperScreen = 0x53
+        ControlSuperScreen = 0x53,
+        ControlNativeMouseCursor = 0x54
     };
 
     enum class VideoCodecId : uint8_t
@@ -576,6 +577,12 @@ namespace osmium::proto
     constexpr uint16_t kCursorShapePin = 32671;
     constexpr uint16_t kCursorShapePerson = 32672;
 
+    struct ControlNativeMouseCursorPayload
+    {
+        AppPacketHeader hdr;
+        int32_t enabled;
+    };
+
     struct HostCursorShapePayload
     {
         AppPacketHeader hdr;
@@ -717,6 +724,7 @@ namespace osmium::proto
         case AppPacketType::AudioControl:
         case AppPacketType::ControlVirtualAudio:
         case AppPacketType::ControlSystemAction:
+        case AppPacketType::ControlNativeMouseCursor:
         case AppPacketType::HostTextFocus:
         case AppPacketType::HostStatusJson:
         case AppPacketType::HostCursorShape:

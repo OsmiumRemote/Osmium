@@ -481,6 +481,7 @@ namespace
         int32_t mouseMode = 0;
         bool hideHostCursorInHostMode = true;
         bool hideHostCursorOnSecureDesktop = false;
+        bool webNativeMouseCursor = false;
         uint64_t cursorImageReceived = 0;
         int32_t cursorImageMode = -1;
         bool refreshControllerCursor = false;
@@ -1751,6 +1752,7 @@ namespace
 
     bool ShouldCaptureHostCursor(const HostSessionContext* ctx)
     {
+        if (ctx->webNativeMouseCursor) return true;
         if (ctx->isExtendedDisplay) return ctx->config.captureCursor != 0;
         if (ctx->desktopPairActive.load(std::memory_order_relaxed)) return false;
         if (!ctx->config.allowInputControl) return ctx->config.captureCursor != 0;
@@ -2599,9 +2601,26 @@ namespace
         {
             completion.ok = ok;
             completion.encodedUs = NowMicros();
-            if (!completion.ok || job.packets.empty() || !sender.OnPath(job)) return;
+            if (!completion.ok || job.packets.empty()) return;
             completion.packets = static_cast<uint32_t>(job.packets.size());
             job.encodedUs = completion.encodedUs;
+            if (session->callbacks.onVideoFrame)
+            {
+                bool accepted = true;
+                for (const auto& packet : job.packets)
+                {
+                    auto bytes = packet.Bytes();
+                    if (bytes.empty() || session->callbacks.onVideoFrame(bytes.data(), static_cast<int32_t>(bytes.size()),
+                            static_cast<int32_t>(packet.codecId), packet.isKeyFrame ? 1 : 0,
+                            job.width, job.height, job.colorFlags, job.captureTimeUs) == 0)
+                    {
+                        accepted = false;
+                        break;
+                    }
+                }
+                if (accepted) return;
+            }
+            if (!sender.OnPath(job)) return;
             handingOff.store(true, std::memory_order_release);
             delivery.Submit(std::move(job));
             handingOff.store(false, std::memory_order_release);
@@ -4674,6 +4693,7 @@ namespace
                 if (!ctx->config.allowInputControl &&
                     (type == proto::AppPacketType::ControlSystemAction ||
                      type == proto::AppPacketType::ControlMouseMode ||
+                     type == proto::AppPacketType::ControlNativeMouseCursor ||
                      type == proto::AppPacketType::ControlTextFocus ||
                      type == proto::AppPacketType::ControlKeyboard ||
                      type == proto::AppPacketType::ControlVirtualAudio ||
@@ -4982,6 +5002,13 @@ namespace
                         ApplyHostMouseModeLocked(ctx);
                     }
                     NotifyHostStatusDirty(ctx);
+                }
+                else if (type == proto::AppPacketType::ControlNativeMouseCursor && plain.size() >= sizeof(proto::ControlNativeMouseCursorPayload))
+                {
+                    const auto* p = reinterpret_cast<const proto::ControlNativeMouseCursorPayload*>(plain.data());
+                    std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                    ctx->webNativeMouseCursor = p->enabled != 0;
+                    ApplyHostMouseModeLocked(ctx);
                 }
                 else if (type == proto::AppPacketType::ControlVirtualAudio && plain.size() >= sizeof(
                     proto::ControlVirtualAudioPayload))
