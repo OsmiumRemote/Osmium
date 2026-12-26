@@ -969,6 +969,16 @@ public sealed partial class P2PCoordinator : IDisposable
         _settings.SaveSettings();
     }
 
+    private void ConfigureDirectStandby(IntPtr transport)
+    {
+        // Disabling relay upgrades must not disable IPv6 to IPv4 failover.
+        const int standbyOnly = 2;
+        var (host, port) = GetStunEndpoint();
+        NativeMethods.Osmium_ConfigureTransportP2pUpgrade(transport,
+            GetEffectiveRelayAutoUpgrade(false) ? 1 : standbyOnly, host, port,
+            GetEffectiveRelayUpgradeInitialDelayMs(), GetEffectiveRelayUpgradeIntervalMs());
+    }
+
     private int GetEffectiveRelayUpgradeInitialDelayMs()
     {
         var s = _settings.Settings;
@@ -1296,8 +1306,7 @@ public sealed partial class P2PCoordinator : IDisposable
         string sessionId = Convert.ToHexString(sessionToken);
         var connectionMode = _settings.Settings.ConnectionMode;
         bool relayOnly = !fileTransferOnly && (connectionMode == RemoteConnectionMode.RelayOnly ||
-            (recovering && uiSink?.Recovery?.RelayPinned == true && connectionMode == RemoteConnectionMode.Auto &&
-             _settings.Settings.AutomaticRelayFallback));
+            (recovering && uiSink?.Recovery?.RelayPinned == true && connectionMode == RemoteConnectionMode.Auto));
         // "Direct only" must not punch through NAT, and neither punch-only nor direct-only may
         // silently fall back to the cloud relay.
         bool punchEnabled = fileTransferOnly || connectionMode != RemoteConnectionMode.DirectOnly;
@@ -2110,9 +2119,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 if (transportRoute is 2 or 3 && !relayOnly && punchEnabled)
                 {
-                    var (recoveryStunHost, recoveryStunPort) = GetStunEndpoint();
-                    NativeMethods.Osmium_ConfigureTransportP2pUpgrade(transport, 1, recoveryStunHost,
-                        recoveryStunPort, GetEffectiveRelayUpgradeInitialDelayMs(), GetEffectiveRelayUpgradeIntervalMs());
+                    ConfigureDirectStandby(transport);
                 }
                 if (!relayOnly && transportRoute != 1 && (transportRoute != 4 || automaticVideoRecovery))
                 {

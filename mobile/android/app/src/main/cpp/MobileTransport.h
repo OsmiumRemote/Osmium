@@ -366,7 +366,7 @@ namespace osmium::mobile
         bool m_ResumeDirectRequested = false;
         bool m_ResumeProbeNow = false;
         std::atomic<bool> m_UpgradeLoopRunning{false};
-        relaypath::RelayCycleBudget m_RelayCycles;
+        relaypath::RelayRetry m_RelayRetry;
         uint16_t m_LastHostProbeRound = 0;
         bool m_HostUpgradeRunning = false;
         std::string m_UpgradeStunHost;

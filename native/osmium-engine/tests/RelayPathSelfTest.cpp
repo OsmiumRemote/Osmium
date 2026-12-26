@@ -209,12 +209,21 @@ int main()
     assert(!sample({1, 14, 35, 47, 49}, 1500));
     assert(!sample({60}));
 
-    osmium::relaypath::RelayCycleBudget cycles;
-    for (int i = 0; i < 5; ++i) assert(!cycles.RecordReturn(true));
-    assert(cycles.RecordReturn(true));
-    assert(osmium::relaypath::RelayCycleBudget{}.RecordReturn(false));
+    osmium::relaypath::RelayRetry retry;
+    assert(retry.DelayMs(0, 1000) == 1000);
+    retry.OnFallback(1000);
+    assert(retry.DelayMs(1000, 1000) == 30000);
+    assert(retry.DelayMs(16000, 1000) == 15000);
+    assert(retry.DelayMs(31000, 1000) == 1000);
+    retry.OnFallback(32000);
+    assert(retry.DelayMs(32000, 1000) == 60000);
+    for (int i = 0; i < 10; ++i) retry.OnFallback(100000);
+    assert(retry.DelayMs(100000, 1000) == 90000);
+    assert(retry.DelayMs(190000, 1000) == 1000);
     assert(osmium::relaypath::RetryDelayMs(15000, 0) == 15000);
-    assert(osmium::relaypath::RetryDelayMs(15000, 999) == 90000);
+    assert(osmium::relaypath::RetryDelayMs(15000, 1) == 30000);
+    assert(osmium::relaypath::RetryDelayMs(15000, 999) == 45000);
+    assert(osmium::relaypath::RetryDelayMs(120000, 3) == 120000);
     assert(osmium::relaypath::NextProbeRound(UINT16_MAX) == 1);
     assert(osmium::relaypath::IsNewProbeRound(1, UINT16_MAX));
     assert(!osmium::relaypath::IsNewProbeRound(UINT16_MAX, 1));

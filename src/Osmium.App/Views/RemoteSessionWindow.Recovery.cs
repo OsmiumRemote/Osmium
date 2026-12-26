@@ -20,6 +20,7 @@ public sealed partial class RemoteSessionWindow
     internal Continuity? Continuation { get; init; }
     private long _mediaStartedAt;
     private long _healthySince;
+    private int? _networkRevision;
     private bool _healthAvailable = true;
 
     private bool CheckStreamHealth()
@@ -33,6 +34,16 @@ public sealed partial class RemoteSessionWindow
                 HandleRemoteSessionEnded(LocalizationService.GetString("Session_PipelineInitFailed"));
             return true;
         }
+
+        int revision = Continuation.Recovery.Revision;
+        if (_networkRevision.HasValue && _networkRevision != revision &&
+            IsUsingVideoRelay && !_relaySwitchPending && !_launchArgs.RelayOnly && !Continuation.Recovery.RelayPinned)
+        {
+            var settings = App.Engine.SettingsService.Settings;
+            if (!settings.AdvancedSettingsUnlocked || settings.AdvRelayAutoUpgradeP2p)
+                _launchArgs.ArmDirectUpgrade?.Invoke();
+        }
+        _networkRevision = revision;
 
         int actions = 0;
         if (_healthAvailable)

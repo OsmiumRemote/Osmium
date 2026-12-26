@@ -26,7 +26,6 @@ namespace osmium::relaypath
     constexpr uint64_t kVideoRecoverySilenceMs = 2500;
     constexpr uint64_t kVideoRecoveryLossMs = 2000;
     constexpr uint64_t kVerifiedIpv4StandbyGraceMs = 750;
-    constexpr unsigned kMaxRelayCycles = 6;
 
     inline bool DirectUnreachable(uint64_t now, uint64_t lastRx, uint64_t timeoutMs = kDirectUnreachableMs)
     {
@@ -58,20 +57,30 @@ namespace osmium::relaypath
         return last != 0 && now >= last && now - last >= kIdleDirectKeepaliveMs;
     }
 
-    struct RelayCycleBudget
+    // Only a working direct path that fell back needs a cooldown. Starting
+    // on relay must leave the first background attempt armed.
+    struct RelayRetry
     {
-        bool RecordReturn(bool persistent)
+        void OnFallback(uint64_t now)
         {
-            return !persistent || ++completed >= kMaxRelayCycles;
+            cooldownMs = (std::min)(cooldownMs + 30000, 90000);
+            retryAt = now + cooldownMs;
         }
 
-        unsigned completed = 0;
+        int DelayMs(uint64_t now, int delay) const
+        {
+            return now < retryAt ? (std::max)(delay, static_cast<int>(retryAt - now)) : delay;
+        }
+
+        int cooldownMs = 0;
+        uint64_t retryAt = 0;
     };
 
     inline int RetryDelayMs(int intervalMs, unsigned failures)
     {
         const int base = std::clamp(intervalMs, 10000, 180000);
-        return (std::min)((std::max)(base, 90000), base * (1 << (std::min)(failures, 3U)));
+        const int steps = static_cast<int>((std::min)(failures, 4U));
+        return (std::min)(base * (1 + steps), (std::max)(base, 45000));
     }
 
     inline uint16_t NextProbeRound(uint16_t previous)

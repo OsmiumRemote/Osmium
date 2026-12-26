@@ -95,7 +95,7 @@ namespace osmium
 
 
         void ConfigureP2pUpgrade(
-            bool enabled,
+            int32_t mode,
             const char* stunHost,
             uint16_t stunPort,
             int32_t initialDelayMs = 38000,
@@ -386,13 +386,14 @@ namespace osmium
         std::condition_variable m_UpgradeCv;
         relaypath::StandbyPolicy m_StandbyPolicy;
         bool m_UpgradeEnabled = false;
+        bool m_StandbyOnly = false;
         bool m_RelayPreferred = false;
         bool m_UpgradeStop = false;
         bool m_UpgradeDeclined = false;
         bool m_ResumeDirectRequested = false;
         bool m_ResumeProbeNow = false;
         std::atomic<bool> m_UpgradeLoopRunning{false};
-        relaypath::RelayCycleBudget m_RelayCycles;
+        relaypath::RelayRetry m_RelayRetry;
         uint16_t m_LastHostProbeRound = 0;
         bool m_HostUpgradeRunning = false;
         std::string m_UpgradeStunHost;

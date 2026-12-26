@@ -1040,7 +1040,6 @@ public sealed partial class RemoteSessionWindow : Window
             (_launchArgs.IsLan && !_sessionMutuallyEstablished && !state.Recovery.Active) ||
             (!_launchArgs.IsLan && state.Recovery.Expired) || (!_firstVideoFrameSeen && ++state.StartFailures > 3)) return false;
         state.Recovery.Begin();
-        state.Recovery.RelayPinned |= CurrentVideoRoute == 4;
         if (_firstVideoFrameSeen)
         {
             state.Fullscreen = _isFullscreen;

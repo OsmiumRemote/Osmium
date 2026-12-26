@@ -7975,7 +7975,7 @@ OSMIUM_API void Osmium_ConfigureTransportP2pUpgrade(
     auto* t = static_cast<OsmiumTransport*>(transport);
     const int32_t initMs = initialDelayMs > 0 ? initialDelayMs : 38000;
     const int32_t ivMs = intervalMs > 0 ? intervalMs : 45000;
-    t->ConfigureP2pUpgrade(enabled != 0, stunHost, stunPort, initMs, ivMs);
+    t->ConfigureP2pUpgrade(enabled, stunHost, stunPort, initMs, ivMs);
 }
 
 OSMIUM_API int32_t Osmium_GetTransportRoute(void* transport)
