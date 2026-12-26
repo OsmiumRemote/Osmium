@@ -368,6 +368,7 @@ namespace osmium
         bool m_QualityProbe = false;
         bool m_BackgroundProbe = false;
         bool m_NoPunchReply = false;
+        relaypath::ProbeFeedback m_ProbeFeedback;
         std::atomic<bool> m_ProbeCancelled{false};
         std::atomic<uint64_t> m_DirectStandbyRxMs{0};
         std::atomic<uint16_t> m_RelayEpoch{0};

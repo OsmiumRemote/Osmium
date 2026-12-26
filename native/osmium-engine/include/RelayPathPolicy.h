@@ -123,6 +123,10 @@ namespace osmium::relaypath
 
     static_assert(sizeof(proto::P2pPathProbePayload) + sizeof(proto::EncryptedFrameHeader) + 48 <= 1200);
 
+    // Advertise the same bidirectional commit protocol on every paced
+    // quality sample. A peer that passes verification cannot miss the marker.
+    constexpr uint8_t kStandbyEcho = 0x53;
+
     struct ProbeResult
     {
         explicit ProbeResult(bool paced = false)
@@ -140,18 +144,19 @@ namespace osmium::relaypath
             peerPassed |= peerReady;
         }
 
-        bool Passed(int relayLossX100 = -1) const
+        bool Passed(int relayLossX100 = -1, bool fasterControl = false) const
         {
             if (!endSeen) return false;
             if (windows == 2) return counts[0] >= 95 && counts[1] >= 95;
 
             // Judge the whole three-second sample, but reject stalls even
             // when a burst of missing packets crosses a window boundary.
-            if (*std::min_element(counts.begin(), counts.end()) < 18) return false;
+            if (*std::min_element(counts.begin(), counts.end()) < (fasterControl ? 17 : 18)) return false;
             const int receivedCount = counts[0] + counts[1] + counts[2];
-            // Require 95% overall. Allow one more loss only if the active
-            // relay itself has at least 8% recent loss (unknown is -1).
-            if (receivedCount < (relayLossX100 >= 800 ? 56 : 57)) return false;
+            // Keep the video direction strict. Only accept slightly more
+            // loss on input when the candidate has a clear latency advantage.
+            const int minimum = fasterControl ? 55 : (relayLossX100 >= 800 ? 56 : 57);
+            if (receivedCount < minimum) return false;
             int missing = 0;
             for (int i = 0; i < 60; ++i)
             {
@@ -169,12 +174,62 @@ namespace osmium::relaypath
         bool peerPassed = false;
     };
 
+    // Echo a sample number plus time spent waiting for the next outbound
+    // packet. Both timestamps used for RTT are local. Peers without echoes
+    // leave reserved at zero and use only the loss test.
+    struct ProbeFeedback
+    {
+        bool echo = false;
+        uint32_t rttP90 = 0;
+    };
+
+    struct ProbeRtt
+    {
+        std::array<uint64_t, 60> sent{};
+        std::array<uint16_t, 60> samples{};
+        size_t count = 0;
+        uint64_t receivedAt = 0;
+        uint16_t echo = 0;
+
+        void Sending(proto::P2pPathProbePayload& packet, uint64_t now)
+        {
+            if (packet.sample < sent.size()) sent[packet.sample] = now;
+            const auto held = now - receivedAt;
+            packet.hdr.reserved = echo && held <= 255 ? static_cast<uint16_t>((held << 8) | echo) : 0;
+            echo = 0;
+        }
+
+        void Received(const proto::P2pPathProbePayload& packet, uint64_t now, uint16_t sentCount)
+        {
+            receivedAt = now;
+            echo = packet.sample < sent.size() ? packet.sample + 1 : 0;
+            const unsigned id = packet.hdr.reserved & 255;
+            const unsigned held = packet.hdr.reserved >> 8;
+            if (!id || id > sentCount || id > sent.size()) return;
+            const auto elapsed = now - sent[id - 1];
+            if (elapsed <= held || elapsed > 5200 || count == samples.size()) return;
+            samples[count++] = static_cast<uint16_t>(elapsed - held);
+        }
+
+        uint32_t P90() const
+        {
+            if (count < 10) return 0;
+            auto sorted = samples;
+            auto rank = sorted.begin() + (count * 9 - 1) / 10;
+            std::nth_element(sorted.begin(), rank, sorted.begin() + count);
+            return *rank;
+        }
+    };
+
     template <typename Clock, typename Send, typename Receive, typename Cancelled>
     bool VerifyProbe(Clock nowMs, Send send, Receive receive, Cancelled cancelled, bool paced = false,
-                     int relayLossX100 = -1)
+                     int relayLossX100 = -1, uint32_t relayRttMs = 0, bool receivingInput = false,
+                     ProbeFeedback* feedback = nullptr)
     {
         const uint64_t deadline = nowMs() + (paced ? 5200 : kProbeTimeoutMs);
         ProbeResult result(paced);
+        ProbeRtt rtt;
+        if (feedback) *feedback = {};
         uint64_t nextSend = 0;
         uint64_t bothReadyAt = 0;
         bool ready = false;
@@ -193,9 +248,16 @@ namespace osmium::relaypath
             if (now >= nextSend)
             {
                 packet.ready = ready;
+                if (paced)
+                {
+                    packet.hdr.flags = kStandbyEcho;
+                    rtt.Sending(packet, now);
+                }
                 send(packet);
                 ++packet.sample;
-                nextSend = now + (paced ? 50 : kProbeSpacingMs);
+                // Preserve the cadence across late wakeups without catch-up bursts.
+                nextSend = paced ? (std::max)(now + 25, nextSend ? nextSend + 50 : now + 50)
+                                 : now + kProbeSpacingMs;
             }
             const int n = receive(received);
             if (n < 0) return false;
@@ -205,7 +267,19 @@ namespace osmium::relaypath
                 proto::P2pPathProbePayload sample;
                 std::memcpy(&sample, received.data(), sizeof(sample));
                 result.Record(sample.sample, sample.ready != 0);
-                ready = ready || result.Passed(relayLossX100);
+                if (paced)
+                {
+                    if (feedback && sample.hdr.flags == kStandbyEcho) feedback->echo = true;
+                    rtt.Received(sample, nowMs(), packet.sample);
+                }
+                if (!ready && result.endSeen)
+                {
+                    const auto p90 = rtt.P90();
+                    if (feedback) feedback->rttP90 = p90;
+                    if (relayRttMs && p90 > relayRttMs + (std::max)(60U, relayRttMs / 3)) return false;
+                    const bool fasterControl = receivingInput && p90 && p90 + 50 < relayRttMs;
+                    ready = result.Passed(relayLossX100, fasterControl);
+                }
             }
         }
         return false;
@@ -223,7 +297,7 @@ namespace osmium::relaypath
     }
 
     // Per session. A missing echo disables only direct-to-direct probing.
-    // Relay upgrades use their existing handshake, even for older peers.
+    // Relay upgrades negotiate echo support during the quality probe.
     class StandbyPolicy
     {
     public:
@@ -233,7 +307,7 @@ namespace osmium::relaypath
                 !missingEcho.load(std::memory_order_relaxed));
         }
 
-        static constexpr uint8_t echoProtocol = 0x53;
+        static constexpr uint8_t echoProtocol = kStandbyEcho;
 
         bool AcceptEcho(uint8_t marker)
         {
@@ -293,12 +367,14 @@ namespace osmium::relaypath
 
     template <typename Clock, typename Send, typename Receive, typename WantsSwitch, typename Active, typename Report>
     bool HoldDirectStandby(Clock nowMs, Send send, Receive receive, WantsSwitch wantsSwitch, Active active,
-                           Report reportFresh, const uint8_t* directToken, StandbyPolicy& policy)
+                           Report reportFresh, const uint8_t* directToken, StandbyPolicy& policy,
+                           uint32_t candidateRttMs = 0)
     {
         // A new probe has its own key and token. Exchange advancing echoes before
-        // retiring a direct socket. Relay upgrades keep their existing handshake.
+        // retiring a socket. Older relay peers use their original ready exchange.
         constexpr uint64_t spacingMs = 60;
-        constexpr uint64_t echoWindowMs = 750;
+        // Allow for the measured round trip and the next scheduled echo.
+        const uint64_t echoWindowMs = std::clamp(candidateRttMs + 250U, 750U, 2500U);
         uint64_t lastRx = nowMs(), nextSend = 0, bothReadyAt = 0, peerReadyAt = 0;
         bool ready = false, peerSupportsEcho = false;
         uint8_t serial = 0, echo = 0, acknowledged = 0;

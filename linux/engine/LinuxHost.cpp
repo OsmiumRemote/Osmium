@@ -1070,6 +1070,8 @@ void Host::Process(const std::vector<uint8_t>& packet, uint64_t wireSequence) {
     case Type::Ping:
         if (const auto* ping = Packet<proto::PingPongPayload>(packet)) {
             auto pong = *ping;
+            if ((pong.hdr.flags & proto::kPingFlagHasTelemetry) && pong.hdr.reserved)
+                transport.RecordRttMs(pong.hdr.reserved);
             pong.hdr.flags = osmium::recovery::progressFlag;
             pong.hdr.reserved = osmium::recovery::Progress(frameId_.load(), audioSequence_.load());
             pong.hostTimeUs = MobileTransport::NowMicros();

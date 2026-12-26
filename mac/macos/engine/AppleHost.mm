@@ -2290,6 +2290,7 @@ void Host::Process(const std::vector<uint8_t>& packet, uint64_t wireSequence) {
             videoFec.Observe(now, transport.GetRoute() == static_cast<int>(TransportRoute::LanIPv4),
                              pong.hdr.reserved, steps * proto::kPingLossStepPermille);
             lastPeerLossSteps.store(steps);
+            if (pong.hdr.reserved) transport.RecordRttMs(pong.hdr.reserved);
             lastPeerRttMs.store(pong.hdr.reserved);
             lastPeerFeedbackMs.store(now);
         }

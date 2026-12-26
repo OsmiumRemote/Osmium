@@ -4373,7 +4373,9 @@ namespace osmium
             },
             [&](std::vector<uint8_t>& received) { return probe.ReceiveEncrypted(received, 4); },
             [&] { return m_Closed.load(std::memory_order_acquire) || probe.m_ProbeCancelled.load(); },
-            UsesPersistentRoutes(), m_RelayMode.load() ? GetCongestionFeedbackLossX100() : -1);
+            UsesPersistentRoutes(), m_RelayMode.load() ? GetCongestionFeedbackLossX100() : -1,
+            m_RelayMode.load() ? GetLastRttMs() : 0, m_LocalRole == proto::PeerRole::Host,
+            &probe.m_ProbeFeedback);
         OSM_LOG_INFO("Direct media-sized probe: %s", passed ? "passed" : "failed; keeping relay");
         return passed;
     }
@@ -4423,7 +4425,8 @@ namespace osmium
                 [&] { return !m_Closed.load(std::memory_order_acquire) &&
                              !probe.m_ProbeCancelled.load() && GetTransportRoute() == fromRoute; },
                 [&](uint64_t seen) { m_DirectStandbyRxMs.store(seen, std::memory_order_relaxed); },
-                readyToLeaveRelay ? nullptr : probe.m_SessionToken, m_StandbyPolicy);
+                readyToLeaveRelay && !probe.m_ProbeFeedback.echo ? nullptr : probe.m_SessionToken,
+                m_StandbyPolicy, readyToLeaveRelay ? probe.m_ProbeFeedback.rttP90 : 0);
             m_DirectStandbyRxMs.store(0, std::memory_order_relaxed);
             return shouldPromote;
         }
@@ -4737,7 +4740,7 @@ namespace osmium
         SendRawEncrypted(proto::AppPacketType::Ping, &ping, sizeof(ping));
         SendRawEncrypted(proto::AppPacketType::Ping, &ping, sizeof(ping));
 
-        if (UsesPersistentRoutes() && fromRoute != static_cast<int32_t>(TransportRoute::CloudRelay))
+        if (UsesPersistentRoutes() && (probe.m_ProbeFeedback.echo || fromRoute != static_cast<int32_t>(TransportRoute::CloudRelay)))
         {
             relaypath::AnnounceDirectCommit(round, probe.m_SessionToken,
                 [&](const proto::P2pUpgradeHeader& commit)
