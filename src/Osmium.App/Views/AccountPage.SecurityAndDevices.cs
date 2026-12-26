@@ -1890,7 +1890,8 @@ public sealed partial class AccountPage : Page
             {
                 "qr_login" => $" - {LocalizationService.GetString("Acc_HistoryQrTag")}",
                 "qr_login_external" => $" - {LocalizationService.GetString("Acc_HistoryQrExtTag")}",
-                "oauth_google" => " - Google",
+                "oauth_google" => $" - {LocalizationService.GetString("Acc_OAuthGoogleBtn")}",
+                "oauth_github" => $" - {LocalizationService.GetString("Acc_OAuthGitHubBtn")}",
                 "oauth_qq" => " - QQ",
                 "oauth_wechat" => $" - {LocalizationService.GetString("Acc_OAuthWechatBtn")}",
                 _ => string.Empty

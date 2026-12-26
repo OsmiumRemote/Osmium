@@ -1031,6 +1031,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
         else
           for (final (id, label) in [
             ('google', 'Google'),
+            ('github', 'GitHub'),
             ('qq', 'QQ'),
             ('wechat', context.l10n.wechatLabel),
           ])
@@ -1280,8 +1281,9 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     final tag = switch (r['event_type']) {
       'qr_login' => context.l10n.qr,
       'qr_login_external' => context.l10n.externalQr,
-      'oauth_google' => ' · Google',
-      'oauth_qq' => ' · QQ',
+      'oauth_google' => ' - Google',
+      'oauth_github' => ' - GitHub',
+      'oauth_qq' => ' - QQ',
       'oauth_wechat' => context.l10n.wechat,
       _ => '',
     };

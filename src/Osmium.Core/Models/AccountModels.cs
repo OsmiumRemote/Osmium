@@ -1427,6 +1427,9 @@ public sealed class QrLoginStatusData
 
 public sealed class OAuthProvidersData
 {
+    [JsonPropertyName("github")]
+    public bool GitHub { get; set; }
+
     [JsonPropertyName("google")]
     public bool Google
     {

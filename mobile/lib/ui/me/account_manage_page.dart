@@ -154,6 +154,7 @@ class _AccountManagePageState extends ConsumerState<AccountManagePage> {
 
   String _oauthProviderLabel(String provider) => switch (provider) {
     'google' => 'Google',
+    'github' => 'GitHub',
     'qq' => 'QQ',
     'wechat' => context.l10n.wechat,
     _ => provider,
@@ -1187,6 +1188,11 @@ class _AccountManagePageState extends ConsumerState<AccountManagePage> {
     final canManageEmail = !acct.hasEmail || profileComplete;
     final canSetPassword = acct.hasEmail && !acct.hasPassword;
     final oauthBindings = app.oauthBindings;
+    final visibleProviders = oauthBindings == null
+        ? const <String>[]
+        : const ['google', 'github', 'qq', 'wechat']
+            .where(oauthBindings.isVisible)
+            .toList(growable: false);
 
     final page = AppBackgroundScaffold(
       backgroundColor: OsmiumColors.pageBg(isDark),
@@ -1407,25 +1413,18 @@ class _AccountManagePageState extends ConsumerState<AccountManagePage> {
                           MobileCard(
                             child: Column(
                               children: [
-                                for (final provider in const [
-                                  'google',
-                                  'qq',
-                                  'wechat',
-                                ])
-                                  if (oauthBindings.isVisible(provider)) ...[
-                                    if (provider != 'google' &&
-                                        oauthBindings.isVisible('google'))
-                                      const MobileDivider(indent: 52),
-                                    _buildOAuthTile(
-                                      provider: provider,
-                                      isBound: oauthBindings.isBound(provider),
-                                      isAvailable: oauthBindings.isAvailable(
-                                        provider,
-                                      ),
-                                      profileComplete: profileComplete,
-                                      acct: acct,
+                                for (final (index, provider) in visibleProviders.indexed) ...[
+                                  if (index > 0) const MobileDivider(indent: 52),
+                                  _buildOAuthTile(
+                                    provider: provider,
+                                    isBound: oauthBindings.isBound(provider),
+                                    isAvailable: oauthBindings.isAvailable(
+                                      provider,
                                     ),
-                                  ],
+                                    profileComplete: profileComplete,
+                                    acct: acct,
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -1489,12 +1488,14 @@ class _AccountManagePageState extends ConsumerState<AccountManagePage> {
         (isBound || isAvailable);
     final Widget brandIcon = switch (provider) {
       'google' => const GoogleBrandIcon(size: 20),
+      'github' => const GitHubBrandIcon(),
       'qq' => const QqBrandIcon(size: 20),
       'wechat' => const WechatBrandIcon(size: 20),
       _ => const Icon(Icons.link_rounded, size: 20),
     };
     final title = switch (provider) {
       'google' => context.l10n.googleAccount,
+      'github' => context.l10n.githubAccount,
       'qq' => context.l10n.qqAccount,
       'wechat' => context.l10n.wechatAccount,
       _ => provider,

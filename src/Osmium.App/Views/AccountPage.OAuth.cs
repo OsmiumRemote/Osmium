@@ -26,6 +26,7 @@ public sealed partial class AccountPage : Page
         => _oauthDiscovery is { Ok: true, Data: { } providers } && provider switch
         {
             "google" => providers.Google,
+            "github" => providers.GitHub,
             "qq" => providers.Qq,
             "wechat" => providers.Wechat,
             _ => false
@@ -89,10 +90,11 @@ public sealed partial class AccountPage : Page
         BtnChooseRegister.IsEnabled = canAuth;
         BtnChooseReset.IsEnabled = canAuth;
 
-        var visibleButtons = new List<Button>(3);
+        var visibleButtons = new List<Button>(4);
         foreach (var (button, provider) in new[]
                  {
-                     (BtnOAuthGoogle, "google"), (BtnOAuthQq, "qq"), (BtnOAuthWechat, "wechat")
+                     (BtnOAuthGoogle, "google"), (BtnOAuthGitHub, "github"),
+                     (BtnOAuthQq, "qq"), (BtnOAuthWechat, "wechat")
                  })
         {
             bool visible = IsOAuthProviderAvailable(provider);
@@ -126,6 +128,9 @@ public sealed partial class AccountPage : Page
     private void BtnOAuthGoogle_Click(object sender, RoutedEventArgs e)
         => _ = StartOAuthLoginFlowAsync("google");
 
+    private void BtnOAuthGitHub_Click(object sender, RoutedEventArgs e)
+        => _ = StartOAuthLoginFlowAsync("github");
+
     private void BtnOAuthQq_Click(object sender, RoutedEventArgs e)
         => _ = StartOAuthLoginFlowAsync("qq");
 
@@ -149,6 +154,7 @@ public sealed partial class AccountPage : Page
     private static string GetOAuthProviderDisplayName(string provider) => provider switch
     {
         "google" => LocalizationService.GetString("Acc_OAuthGoogleBtn"),
+        "github" => LocalizationService.GetString("Acc_OAuthGitHubBtn"),
         "qq" => LocalizationService.GetString("Acc_OAuthQqBtn"),
         "wechat" => LocalizationService.GetString("Acc_OAuthWechatBtn"),
         _ => provider
@@ -454,6 +460,8 @@ public sealed partial class AccountPage : Page
             BtnRetryOAuthBindings.Visibility = _oauthBindingsFailed ? Visibility.Visible : Visibility.Collapsed;
             BtnRetryOAuthBindings.IsEnabled = !_oauthBindingsLoading && !_isBusy;
             RowBindGoogle.Visibility = Visibility.Collapsed;
+            DividerBindGitHub.Visibility = Visibility.Collapsed;
+            RowBindGitHub.Visibility = Visibility.Collapsed;
             DividerBindQq.Visibility = Visibility.Collapsed;
             RowBindQq.Visibility = Visibility.Collapsed;
             DividerBindWechat.Visibility = Visibility.Collapsed;
@@ -467,10 +475,11 @@ public sealed partial class AccountPage : Page
         var avail = _oauthBindings.Available;
         var bound = _oauthBindings.Bound;
         bool showGoogle = avail.Google || bound.Google;
+        bool showGitHub = avail.GitHub || bound.GitHub;
         bool showQq = avail.Qq || bound.Qq;
         bool showWechat = avail.Wechat || bound.Wechat;
 
-        if (!showGoogle && !showQq && !showWechat)
+        if (!showGoogle && !showGitHub && !showQq && !showWechat)
         {
             ThirdPartyBindingsCard.Visibility = Visibility.Collapsed;
             return;
@@ -492,8 +501,15 @@ public sealed partial class AccountPage : Page
         BtnBindGoogle.Content = bound.Google ? unbindBtnText : bindBtnText;
         BtnBindGoogle.IsEnabled = canModify && (bound.Google || avail.Google);
 
+        RowBindGitHub.Visibility = showGitHub ? Visibility.Visible : Visibility.Collapsed;
+        DividerBindGitHub.Visibility = showGoogle && showGitHub ? Visibility.Visible : Visibility.Collapsed;
+        BindGitHubTitleText.Text = LocalizationService.GetString("Acc_OAuthGitHubBtn");
+        BindGitHubStatusText.Text = bound.GitHub ? boundText : unboundText;
+        BtnBindGitHub.Content = bound.GitHub ? unbindBtnText : bindBtnText;
+        BtnBindGitHub.IsEnabled = canModify && showGitHub;
+
         RowBindQq.Visibility = showQq ? Visibility.Visible : Visibility.Collapsed;
-        DividerBindQq.Visibility = (showGoogle && showQq) ? Visibility.Visible : Visibility.Collapsed;
+        DividerBindQq.Visibility = ((showGoogle || showGitHub) && showQq) ? Visibility.Visible : Visibility.Collapsed;
         BindQqTitleText.Text = LocalizationService.GetString("Acc_OAuthQqBtn");
         BindQqStatusText.Text = bound.Qq ? boundText : unboundText;
         BtnBindQq.Content = bound.Qq ? unbindBtnText : bindBtnText;
@@ -501,7 +517,7 @@ public sealed partial class AccountPage : Page
 
         RowBindWechat.Visibility = showWechat ? Visibility.Visible : Visibility.Collapsed;
         DividerBindWechat.Visibility =
-            ((showGoogle || showQq) && showWechat) ? Visibility.Visible : Visibility.Collapsed;
+            ((showGoogle || showGitHub || showQq) && showWechat) ? Visibility.Visible : Visibility.Collapsed;
         BindWechatTitleText.Text = LocalizationService.GetString("Acc_OAuthWechatBtn");
         BindWechatStatusText.Text = bound.Wechat ? boundText : unboundText;
         BtnBindWechat.Content = bound.Wechat ? unbindBtnText : bindBtnText;
@@ -510,6 +526,9 @@ public sealed partial class AccountPage : Page
 
     private void BtnBindGoogle_Click(object sender, RoutedEventArgs e)
         => _ = HandleOAuthBindingActionAsync("google");
+
+    private void BtnBindGitHub_Click(object sender, RoutedEventArgs e)
+        => _ = HandleOAuthBindingActionAsync("github");
 
     private void BtnBindQq_Click(object sender, RoutedEventArgs e)
         => _ = HandleOAuthBindingActionAsync("qq");
@@ -520,6 +539,7 @@ public sealed partial class AccountPage : Page
     private bool IsOAuthProviderBound(string provider) => _oauthBindings != null && provider switch
     {
         "google" => _oauthBindings.Bound.Google,
+        "github" => _oauthBindings.Bound.GitHub,
         "qq" => _oauthBindings.Bound.Qq,
         "wechat" => _oauthBindings.Bound.Wechat,
         _ => false

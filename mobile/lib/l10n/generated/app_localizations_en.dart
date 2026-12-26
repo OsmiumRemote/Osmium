@@ -2218,6 +2218,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get googleAccount => 'Google account';
 
   @override
+  String get githubAccount => 'GitHub account';
+
+  @override
   String get qqAccount => 'QQ account';
 
   @override

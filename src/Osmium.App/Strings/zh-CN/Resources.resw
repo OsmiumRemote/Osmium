@@ -1091,6 +1091,7 @@
   <data name="Acc_ErrPasswordResetCooldownFmt" xml:space="preserve"><value>密码每24小时最多重置一次，请在{0}后重试</value></data>
   <data name="Acc_OAuthSectionTitle" xml:space="preserve"><value>其他登录方式</value></data>
   <data name="Acc_OAuthGoogleBtn" xml:space="preserve"><value>Google</value></data>
+  <data name="Acc_OAuthGitHubBtn" xml:space="preserve"><value>GitHub</value></data>
   <data name="Acc_OAuthQqBtn" xml:space="preserve"><value>QQ</value></data>
   <data name="Acc_OAuthWechatBtn" xml:space="preserve"><value>微信</value></data>
   <data name="Acc_OAuthDialogTitleFmt" xml:space="preserve"><value>使用{0}登录</value></data>

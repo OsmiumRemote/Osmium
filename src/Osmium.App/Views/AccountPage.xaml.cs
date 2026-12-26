@@ -224,6 +224,7 @@ public sealed partial class AccountPage : Page
         ModeResetDescText.Text = LocalizationService.GetString("Acc_ModeResetDesc");
         OAuthSectionTitleText.Text = LocalizationService.GetString("Acc_OAuthSectionTitle");
         OAuthGoogleBtnText.Text = LocalizationService.GetString("Acc_OAuthGoogleBtn");
+        OAuthGitHubBtnText.Text = LocalizationService.GetString("Acc_OAuthGitHubBtn");
         OAuthQqBtnText.Text = LocalizationService.GetString("Acc_OAuthQqBtn");
         OAuthWechatBtnText.Text = LocalizationService.GetString("Acc_OAuthWechatBtn");
 

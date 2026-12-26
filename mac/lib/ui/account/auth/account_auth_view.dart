@@ -546,6 +546,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
         final p = result?.data;
         final oauth = [
           if (p?.google == true) ('google', 'Google'),
+          if (p?.github == true) ('github', 'GitHub'),
           if (p?.qq == true) ('qq', 'QQ'),
           if (p?.wechat == true) ('wechat', context.l10n.wechatLabel),
         ];

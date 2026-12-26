@@ -178,6 +178,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     switch (provider) {
       case 'google':
         return 'Google';
+      case 'github':
+        return 'GitHub';
       case 'qq':
         return 'QQ';
       case 'wechat':
@@ -901,9 +903,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       Color? borderColor,
       required Widget icon,
     }) {
-      if (items.isNotEmpty) {
-        items.add(const SizedBox(width: 22));
-      }
       items.add(
         _OAuthCircleButton(
           tooltip: tooltip,
@@ -949,7 +948,23 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         icon: const GoogleBrandIcon(size: 23),
       );
     }
-    return Row(mainAxisAlignment: MainAxisAlignment.center, children: items);
+    if (_oauthProviders.github) {
+      addCircle(
+        provider: 'github',
+        tooltip: 'GitHub',
+        bg: isDark ? const Color(0xFF1F2430) : Colors.white,
+        borderColor: isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : const Color(0xFFE4E8F0),
+        icon: const GitHubBrandIcon(size: 23),
+      );
+    }
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 22,
+      runSpacing: 12,
+      children: items,
+    );
   }
 
   @override

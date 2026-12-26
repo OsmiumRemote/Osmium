@@ -239,20 +239,24 @@ class AccountSessionData {
 class OAuthProvidersData {
   const OAuthProvidersData({
     this.google = false,
+    this.github = false,
     this.qq = false,
     this.wechat = false,
   });
 
   final bool google;
+  final bool github;
   final bool qq;
   final bool wechat;
 
-  bool get hasAny => google || qq || wechat;
+  bool get hasAny => google || github || qq || wechat;
 
   bool isAvailable(String provider) {
     switch (provider) {
       case 'google':
         return google;
+      case 'github':
+        return github;
       case 'qq':
         return qq;
       case 'wechat':
@@ -265,6 +269,7 @@ class OAuthProvidersData {
   factory OAuthProvidersData.fromJson(Map<String, dynamic> json) {
     return OAuthProvidersData(
       google: json['google'] == true,
+      github: json['github'] == true,
       qq: json['qq'] == true,
       wechat: json['wechat'] == true,
     );
