@@ -167,6 +167,7 @@ class AppController extends ChangeNotifier {
   Future<void> initialize() async {
     if (_initialized) return;
 
+    final instanceId = settingsRepo.loadSignalingInstanceId();
     final hardwareName = await platformBridge?.getDeviceBrandModel();
     _identity = await settingsRepo.loadOrCreateIdentity(
       defaultDeviceName: hardwareName,
@@ -188,6 +189,7 @@ class AppController extends ChangeNotifier {
     _sessionProfiles = await settingsRepo.loadSessionProfiles();
     _deviceWallpapers = Map.unmodifiable(await wallpaperStore.loadAll());
     _account = await accountService.initialize();
+    final signalingInstanceId = await instanceId;
 
     _sigStateSub = signaling.stateStream.listen((state) {
       _signalingState = state;
@@ -278,6 +280,7 @@ class AppController extends ChangeNotifier {
 
     signaling.start(
       serverUrl: _settings.signalingServerUrl,
+      instanceId: signalingInstanceId,
       deviceId: _identity.deviceId,
       deviceName: _identity.deviceName,
       deviceSecret: _identity.deviceSecret,
