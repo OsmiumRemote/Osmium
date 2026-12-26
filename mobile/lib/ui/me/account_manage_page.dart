@@ -155,6 +155,7 @@ class _AccountManagePageState extends ConsumerState<AccountManagePage> {
   String _oauthProviderLabel(String provider) => switch (provider) {
     'google' => 'Google',
     'github' => 'GitHub',
+    'microsoft' => 'Microsoft',
     'qq' => 'QQ',
     'wechat' => context.l10n.wechat,
     _ => provider,
@@ -1190,7 +1191,7 @@ class _AccountManagePageState extends ConsumerState<AccountManagePage> {
     final oauthBindings = app.oauthBindings;
     final visibleProviders = oauthBindings == null
         ? const <String>[]
-        : const ['google', 'github', 'qq', 'wechat']
+        : const ['google', 'github', 'microsoft', 'qq', 'wechat']
             .where(oauthBindings.isVisible)
             .toList(growable: false);
 
@@ -1489,6 +1490,7 @@ class _AccountManagePageState extends ConsumerState<AccountManagePage> {
     final Widget brandIcon = switch (provider) {
       'google' => const GoogleBrandIcon(size: 20),
       'github' => const GitHubBrandIcon(),
+      'microsoft' => const MicrosoftBrandIcon(),
       'qq' => const QqBrandIcon(size: 20),
       'wechat' => const WechatBrandIcon(size: 20),
       _ => const Icon(Icons.link_rounded, size: 20),
@@ -1496,6 +1498,7 @@ class _AccountManagePageState extends ConsumerState<AccountManagePage> {
     final title = switch (provider) {
       'google' => context.l10n.googleAccount,
       'github' => context.l10n.githubAccount,
+      'microsoft' => context.l10n.microsoftAccount,
       'qq' => context.l10n.qqAccount,
       'wechat' => context.l10n.wechatAccount,
       _ => provider,

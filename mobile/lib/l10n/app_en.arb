@@ -691,6 +691,7 @@
   "tapToRetry": "Tap to retry",
   "loading": "Loading…",
   "googleAccount": "Google account",
+  "microsoftAccount": "Microsoft account",
   "githubAccount": "GitHub account",
   "qqAccount": "QQ account",
   "wechatAccount": "WeChat account",

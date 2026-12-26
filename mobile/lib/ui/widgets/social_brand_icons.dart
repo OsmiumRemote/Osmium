@@ -14,6 +14,37 @@ class GoogleBrandIcon extends StatelessWidget {
   }
 }
 
+class MicrosoftBrandIcon extends StatelessWidget {
+  const MicrosoftBrandIcon({super.key, this.size = 20});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = size * 11 / 24;
+    Widget tile(int color) => SizedBox.square(
+      dimension: side,
+      child: ColoredBox(color: Color(color)),
+    );
+    return SizedBox.square(
+      dimension: size,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [tile(0xfff25022), tile(0xff7fba00)],
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [tile(0xff00a4ef), tile(0xffffb900)],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class GitHubBrandIcon extends StatelessWidget {
   const GitHubBrandIcon({super.key, this.size = 20});
 

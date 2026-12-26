@@ -1092,6 +1092,7 @@
   <data name="Acc_OAuthSectionTitle" xml:space="preserve"><value>Or continue with</value></data>
   <data name="Acc_OAuthGoogleBtn" xml:space="preserve"><value>Google</value></data>
   <data name="Acc_OAuthGitHubBtn" xml:space="preserve"><value>GitHub</value></data>
+  <data name="Acc_OAuthMicrosoftBtn" xml:space="preserve"><value>Microsoft</value></data>
   <data name="Acc_OAuthQqBtn" xml:space="preserve"><value>QQ</value></data>
   <data name="Acc_OAuthWechatBtn" xml:space="preserve"><value>WeChat</value></data>
   <data name="Acc_OAuthDialogTitleFmt" xml:space="preserve"><value>Sign in with {0}</value></data>

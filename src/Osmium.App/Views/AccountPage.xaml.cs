@@ -225,6 +225,7 @@ public sealed partial class AccountPage : Page
         OAuthSectionTitleText.Text = LocalizationService.GetString("Acc_OAuthSectionTitle");
         OAuthGoogleBtnText.Text = LocalizationService.GetString("Acc_OAuthGoogleBtn");
         OAuthGitHubBtnText.Text = LocalizationService.GetString("Acc_OAuthGitHubBtn");
+        OAuthMicrosoftBtnText.Text = LocalizationService.GetString("Acc_OAuthMicrosoftBtn");
         OAuthQqBtnText.Text = LocalizationService.GetString("Acc_OAuthQqBtn");
         OAuthWechatBtnText.Text = LocalizationService.GetString("Acc_OAuthWechatBtn");
 

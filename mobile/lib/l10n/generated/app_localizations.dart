@@ -4184,6 +4184,8 @@ abstract class AppLocalizations {
 
   String get githubAccount;
 
+  String get microsoftAccount;
+
   /// No description provided for @qqAccount.
   ///
   /// In en, this message translates to:

@@ -180,6 +180,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         return 'Google';
       case 'github':
         return 'GitHub';
+      case 'microsoft':
+        return 'Microsoft';
       case 'qq':
         return 'QQ';
       case 'wechat':
@@ -957,6 +959,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ? Colors.white.withValues(alpha: 0.10)
             : const Color(0xFFE4E8F0),
         icon: const GitHubBrandIcon(size: 23),
+      );
+    }
+    if (_oauthProviders.microsoft) {
+      addCircle(
+        provider: 'microsoft',
+        tooltip: 'Microsoft',
+        bg: isDark ? const Color(0xFF1F2430) : Colors.white,
+        borderColor: isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : const Color(0xFFE4E8F0),
+        icon: const MicrosoftBrandIcon(size: 23),
       );
     }
     return Wrap(

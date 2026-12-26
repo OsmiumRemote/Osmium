@@ -547,6 +547,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
         final oauth = [
           if (p?.google == true) ('google', 'Google'),
           if (p?.github == true) ('github', 'GitHub'),
+          if (p?.microsoft == true) ('microsoft', 'Microsoft'),
           if (p?.qq == true) ('qq', 'QQ'),
           if (p?.wechat == true) ('wechat', context.l10n.wechatLabel),
         ];
@@ -603,28 +604,35 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                       style: accountLabel(context)
                           .copyWith(fontWeight: FontWeight.w500),
                     ),
-                    Row(
-                      spacing: 10,
-                      children: [
-                        for (final (id, label) in oauth)
-                          Expanded(
-                            child: _button(
-                              label,
-                              canSignIn ? () => _oauthLogin(id) : null,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: 8,
-                                children: [
-                                  AccountGlyphIcon(
-                                    AccountGlyph.provider(id)!,
-                                    size: 16,
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final columns = (constraints.maxWidth / 150)
+                            .floor()
+                            .clamp(1, oauth.length);
+                        final width = (constraints.maxWidth - 10 * (columns - 1)) / columns;
+                        return Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            for (final (id, label) in oauth)
+                              SizedBox(
+                                width: width,
+                                child: _button(
+                                  label,
+                                  canSignIn ? () => _oauthLogin(id) : null,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    spacing: 8,
+                                    children: [
+                                      AccountGlyphIcon(AccountGlyph.provider(id)!, size: 16),
+                                      Flexible(child: OsmiumText(label)),
+                                    ],
                                   ),
-                                  OsmiumText(label),
-                                ],
+                                ),
                               ),
-                            ),
-                          ),
-                      ],
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),

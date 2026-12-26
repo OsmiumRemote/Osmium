@@ -689,6 +689,7 @@
   "tapToRetry": "点击重试",
   "loading": "加载中…",
   "googleAccount": "Google账号",
+  "microsoftAccount": "Microsoft账号",
   "githubAccount": "GitHub账号",
   "qqAccount": "QQ账号",
   "wechatAccount": "微信账号",

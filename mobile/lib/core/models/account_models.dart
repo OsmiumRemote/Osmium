@@ -240,16 +240,18 @@ class OAuthProvidersData {
   const OAuthProvidersData({
     this.google = false,
     this.github = false,
+    this.microsoft = false,
     this.qq = false,
     this.wechat = false,
   });
 
   final bool google;
   final bool github;
+  final bool microsoft;
   final bool qq;
   final bool wechat;
 
-  bool get hasAny => google || github || qq || wechat;
+  bool get hasAny => google || github || microsoft || qq || wechat;
 
   bool isAvailable(String provider) {
     switch (provider) {
@@ -257,6 +259,8 @@ class OAuthProvidersData {
         return google;
       case 'github':
         return github;
+      case 'microsoft':
+        return microsoft;
       case 'qq':
         return qq;
       case 'wechat':
@@ -270,6 +274,7 @@ class OAuthProvidersData {
     return OAuthProvidersData(
       google: json['google'] == true,
       github: json['github'] == true,
+      microsoft: json['microsoft'] == true,
       qq: json['qq'] == true,
       wechat: json['wechat'] == true,
     );
