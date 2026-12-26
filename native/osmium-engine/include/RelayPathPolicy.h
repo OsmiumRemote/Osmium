@@ -83,6 +83,26 @@ namespace osmium::relaypath
         return (std::min)(base * (1 + steps), (std::max)(base, 45000));
     }
 
+    // Answer is sent before the host starts punching. Compensate for its
+    // transit time without requiring synchronized clocks. The upper five
+    // offer bits carry a bounded host delay in 40 ms units, zero is immediate.
+    struct PunchTiming
+    {
+        uint8_t offerFlags = 0;
+        int clientDelayMs = 0;
+
+        static PunchTiming ForRelay(uint32_t rttMs, unsigned silentRounds)
+        {
+            const unsigned transit = rttMs ? (std::min)(rttMs / 2, 1000U) : 120U;
+            // With a fresh mapping, change the order only after zero replies.
+            if (silentRounds % 3 == 2) return {0, 120};
+            const unsigned delay = transit + (silentRounds % 3 == 1 ? 160U : 0U);
+            return {static_cast<uint8_t>(((delay + 20) / 40) << 3), 0};
+        }
+
+        static int HostDelayMs(uint8_t flags) { return (flags >> 3) * 40; }
+    };
+
     inline uint16_t NextProbeRound(uint16_t previous)
     {
         return previous == UINT16_MAX ? 1 : static_cast<uint16_t>(previous + 1);

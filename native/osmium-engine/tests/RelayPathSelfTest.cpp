@@ -191,6 +191,15 @@ int main()
     assert(!RunProbe(2, true, true));
     assert(!RunProbe(0, false, true));
 
+    using osmium::relaypath::PunchTiming;
+    const auto aligned = PunchTiming::ForRelay(250, 0);
+    assert(PunchTiming::HostDelayMs(aligned.offerFlags | 7) == 120 && !aligned.clientDelayMs);
+    assert(PunchTiming::HostDelayMs(PunchTiming::ForRelay(250, 1).offerFlags) == 280);
+    const auto reverse = PunchTiming::ForRelay(250, 2);
+    assert(reverse.offerFlags == 0 && reverse.clientDelayMs == 120);
+    assert(PunchTiming::HostDelayMs(PunchTiming::ForRelay(2000, 0).offerFlags) == 1000);
+    assert(PunchTiming::HostDelayMs(PunchTiming::ForRelay(850, 1).offerFlags) > 425);
+
     // Isolated loss within one window is fine; a stall across windows is not.
     const auto sample = [](std::initializer_list<int> dropped, int relayLoss = -1)
     {

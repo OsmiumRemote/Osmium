@@ -290,6 +290,7 @@ namespace osmium::mobile
         std::atomic<uint16_t> m_RelayEpoch{0};
         bool m_QualityProbe = false;
         bool m_BackgroundProbe = false;
+        bool m_NoPunchReply = false;
         std::atomic<bool> m_ProbeCancelled{false};
         std::atomic<bool> m_AutomaticRelayFallback{true};
         std::atomic<bool> m_VideoReassemblyStalled{false};

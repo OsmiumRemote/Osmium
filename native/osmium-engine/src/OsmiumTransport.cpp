@@ -1735,13 +1735,13 @@ namespace osmium
             if (syncDelayMs > 0)
             {
                 const uint64_t waitEnd = NowMillis() + static_cast<uint64_t>(syncDelayMs);
-                while (!m_Closed.load(std::memory_order_acquire))
+                while (!m_Closed.load(std::memory_order_acquire) && !m_ProbeCancelled.load())
                 {
                     const uint64_t cur = NowMillis();
                     if (cur >= waitEnd) break;
                     Sleep(static_cast<DWORD>((std::min<uint64_t>)(10ULL, waitEnd - cur)));
                 }
-                if (m_Closed.load(std::memory_order_acquire)) return false;
+                if (m_Closed.load(std::memory_order_acquire) || m_ProbeCancelled.load()) return false;
             }
         }
 
@@ -2453,18 +2453,19 @@ namespace osmium
         if (m_Closed.load(std::memory_order_acquire)) return false;
         if (!peerNominated || bestSock == INVALID_SOCKET || m_ProbeCancelled.load())
         {
+            m_NoPunchReply = !receivedPunch && !receivedAck;
             CloseExtraSockets();
             const std::string peerTypeSummary = SummarizeCandidateTypes(peerCandidates);
             const size_t sweepSockMul = (plan.mode == natpunch::PunchMode::SymToCone_ConeSide)
                                             ? 1U
                                             : (std::max<size_t>)(punchSocks.size(), 1U);
             OSM_LOG_WARN("Direct LAN/IPv6/P2P hole punch did not complete; eligible for cloud relay fallback "
-                         "(attempt=%d timeout=%dms local=%s/%s peer=%s mode=%s sameLan=%d peerTypes=%s "
+                         "(attempt=%d timeout=%dms local=%s/%s peer=%s mode=%s sameLan=%d peerTypes=%s reply=%d ack=%d "
                          "txFail=%d txErr=%d rxErr=%d sweepProbes=%d)",
                          attempt, punchTimeoutMs,
                          natpunch::NatKindName(m_LocalNat.kind), natpunch::NatFilteringName(m_LocalNat.filtering),
                          natpunch::NatKindName(peerNat), natpunch::PunchModeName(plan.mode),
-                         likelySameLan ? 1 : 0, peerTypeSummary.c_str(), txFailCount, lastTxErr, lastRxErr,
+                         likelySameLan ? 1 : 0, peerTypeSummary.c_str(), receivedPunch, receivedAck, txFailCount, lastTxErr, lastRxErr,
                          sweepSent * static_cast<int>(sweepSockMul));
             return false;
         }
@@ -4871,6 +4872,7 @@ namespace osmium
             uint8_t tok[16];
             memcpy(tok, hdr->probeToken, 16);
             const uint16_t roundId = hdr->roundId;
+            const int delayMs = fromRelay ? relaypath::PunchTiming::HostDelayMs(hdr->flags) : 0;
             std::lock_guard<std::mutex> lock(m_UpgradeMutex);
             if (m_UpgradeStop || m_Closed.load(std::memory_order_acquire) ||
                 GetTransportRoute() != fromRoute)
@@ -4878,7 +4880,7 @@ namespace osmium
                 m_HostUpgradeRunning = false;
                 return;
             }
-            m_HostUpgradeThread = std::thread([this, roundId, tok, candJson = std::move(candJson),
+            m_HostUpgradeThread = std::thread([this, roundId, tok, delayMs, candJson = std::move(candJson),
                                                 stunHost, stunPort, fromRoute, fromRelay]()
             {
                 auto clearRunning = [&]()
@@ -4926,6 +4928,7 @@ namespace osmium
                     return;
                 }
 
+                probe->m_PunchDelayMs.store(delayMs);
                 int32_t route = 0;
                 std::string ep;
                 if (probe->ConnectPeer(tok, proto::PeerRole::Host, candJson.c_str(), 1800, route, ep,
@@ -4959,6 +4962,7 @@ namespace osmium
         const bool persistent = UsesPersistentRoutes();
         uint16_t roundId = 0;
         unsigned failures = 0;
+        unsigned silentRounds = 0;
         int32_t previousRoute = 0;
         while (persistent || roundId < 6)
         {
@@ -4986,7 +4990,7 @@ namespace osmium
                     m_Ipv4StandbyActive.store(true, std::memory_order_release);
                 ipv4Standby = !fromRelay && m_Ipv4StandbyActive.load(std::memory_order_acquire);
                 const bool firstOnRoute = fromRoute != previousRoute;
-                if (firstOnRoute) failures = 0;
+                if (firstOnRoute) failures = silentRounds = 0;
                 waitMs = persistent
                     ? (firstOnRoute ? (std::max)(m_UpgradeInitialDelayMs, fromRelay ? 1000 : 3500)
                                     : relaypath::RetryDelayMs(m_UpgradeIntervalMs, failures > 0 ? failures - 1 : 0))
@@ -4995,7 +4999,7 @@ namespace osmium
                 if (fromRelay) waitMs = m_RelayRetry.DelayMs(NowMillis(), waitMs);
                 if (std::exchange(m_ResumeProbeNow, false))
                 {
-                    failures = 0;
+                    failures = silentRounds = 0;
                     waitMs = (std::min)(waitMs, 1000);
                 }
                 auto stopped = [this, fromRoute]
@@ -5012,7 +5016,7 @@ namespace osmium
                 // A busy local puncher is not a failed network attempt.
                 while (!stopped() && !budget.try_lock())
                     m_UpgradeCv.wait_for(lock, std::chrono::milliseconds(250), stopped);
-                if (m_ResumeProbeNow) failures = 0;
+                if (m_ResumeProbeNow) failures = silentRounds = 0;
                 m_ResumeProbeNow = false;
                 if (stopped())
                 {
@@ -5063,7 +5067,9 @@ namespace osmium
             }
 
             OSM_LOG_INFO("Background %s probe round %u", ipv4Standby ? "IPv4 standby" : "P2P", roundId);
-            const auto flags = static_cast<uint8_t>((ipv4Standby ? proto::kP2pUpgradeFlagIpv4Standby : 0) |
+            const auto timing = fromRelay && persistent
+                ? relaypath::PunchTiming::ForRelay(GetLastRttMs(), silentRounds) : relaypath::PunchTiming{};
+            const auto flags = static_cast<uint8_t>(timing.offerFlags | (ipv4Standby ? proto::kP2pUpgradeFlagIpv4Standby : 0) |
                 (resumeDirect ? proto::kP2pUpgradeFlagResumeDirect : 0));
             if (!SendUpgradeControl(proto::P2pUpgradeOp::Offer, roundId, probeToken, clientCands, false, flags))
             {
@@ -5108,6 +5114,7 @@ namespace osmium
                 }
                 int32_t route = 0;
                 std::string ep;
+                probe->SetPunchHint(timing.clientDelayMs, false);
                 if (!hostCands.empty() && probe->ConnectPeer(probeToken, proto::PeerRole::Client, hostCands.c_str(), 1800, route, ep,
                                        fromRelay || UsesPersistentRoutes() ? 0 : fromRoute) &&
                     !m_Closed.load(std::memory_order_acquire) &&
@@ -5131,6 +5138,7 @@ namespace osmium
                         continue;
                     }
                 }
+                silentRounds = probe->m_NoPunchReply ? silentRounds + 1 : 0;
             }
 
             probe->Close();
