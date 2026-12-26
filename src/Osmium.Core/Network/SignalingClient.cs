@@ -804,6 +804,7 @@ public sealed partial class SignalingClient : IDisposable
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly object _stateLock = new();
     private readonly object _heartbeatLock = new();
+    private readonly object _lifecycleLock = new();
     private readonly RouteIpv4Resolver _routeIpv4 = new();
     private readonly object _wakeLock = new();
 
@@ -823,14 +824,14 @@ public sealed partial class SignalingClient : IDisposable
     private volatile bool _statusPending;
     private int _consecutiveFailures;
     private int _lastSignalingRttMs;
-    private TaskCompletionSource<bool>? _pendingRegister;
+    private Registration? _registration;
     private TaskCompletionSource<bool>? _pendingPong;
 
     private string _serverUrl = OsmiumSettings.FixedSignalingServerUrl;
     private string _deviceId = string.Empty;
     private string _deviceSecret = string.Empty;
     private string _pendingFallbackDeviceSecret = string.Empty;
-    private readonly string _instanceId = Guid.NewGuid().ToString("N");
+    private readonly SignalingInstallation _installation;
     private string _deviceName = Environment.MachineName;
     private bool _allowRemote = true;
     private bool _allowQuickLaunch;
@@ -987,6 +988,7 @@ public sealed partial class SignalingClient : IDisposable
     public SignalingClient(LoggingService log)
     {
         _log = log;
+        _installation = SignalingInstallation.Open(Path.GetDirectoryName(log.LogDirectory)!, AppContext.BaseDirectory);
         NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
         NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
     }
@@ -1010,25 +1012,29 @@ public sealed partial class SignalingClient : IDisposable
     public void Start(string serverUrl, string deviceId, string deviceName, bool allowRemote, string? ltoken = null,
         LocalPowerProfile? powerProfile = null, bool allowQuickLaunch = false, string? deviceSecret = null)
     {
-        StopInternal(resetState: false);
-        _serverUrl = NormalizeServerUrl(serverUrl);
-        _deviceId = deviceId;
-        if (deviceSecret != null) _deviceSecret = deviceSecret;
-        _deviceName = deviceName;
-        _allowRemote = allowRemote;
-        _allowQuickLaunch = allowQuickLaunch;
-        if (ltoken != null) _ltoken = ltoken;
-        if (powerProfile != null) _powerProfile = powerProfile;
-        _authenticatedLogin = null;
-        _registerInFlight = false;
-        _registeredLtoken = string.Empty;
-        _lastRegisterDeviceId = string.Empty;
-        _previousRegisterDeviceId = string.Empty;
-        _lastRegisterLtoken = string.Empty;
+        lock (_lifecycleLock)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            StopInternal(resetState: false);
+            _serverUrl = NormalizeServerUrl(serverUrl);
+            _deviceId = deviceId;
+            if (deviceSecret != null) _deviceSecret = deviceSecret;
+            _deviceName = deviceName;
+            _allowRemote = allowRemote;
+            _allowQuickLaunch = allowQuickLaunch;
+            if (ltoken != null) _ltoken = ltoken;
+            if (powerProfile != null) _powerProfile = powerProfile;
+            _authenticatedLogin = null;
+            _registerInFlight = false;
+            _registeredLtoken = string.Empty;
+            _lastRegisterDeviceId = string.Empty;
+            _previousRegisterDeviceId = string.Empty;
+            _lastRegisterLtoken = string.Empty;
 
-        var cts = new CancellationTokenSource();
-        _loopCts = cts;
-        _loopTask = Task.Run(() => RunLoopAsync(cts));
+            var cts = new CancellationTokenSource();
+            _loopCts = cts;
+            _loopTask = Task.Run(() => RunLoopAsync(cts));
+        }
     }
 
     public void UpdateDeviceIdentity(string deviceId, string? deviceSecret = null, string? ltoken = null)
@@ -1060,31 +1066,51 @@ public sealed partial class SignalingClient : IDisposable
     private async Task ReRegisterActiveSocketAsync()
     {
         var ws = _ws;
-        if (ws == null || !ws.Open) return;
+        TaskCompletionSource<bool> pending;
+        lock (_heartbeatLock)
+        {
+            if (ws == null || ws != _ws || !ws.Open || _registration is not { Pending: null, RetryMs: 0 } reg ||
+                reg.Socket != ws) return;
+            pending = reg.Begin();
+            _registerInFlight = true;
+            _authenticatedLogin = null;
+        }
+        var watch = WatchRegistrationAsync(ws, pending);
+        if (!await SendRegistrationAsync(ws, CancellationToken.None))
+            FinishRegistration(ws, "send-failed", expected: pending);
+        await watch;
+    }
+
+    private Task<bool> SendRegistrationAsync(HttpsSignalChannel ws, CancellationToken ct)
+    {
         var profile = _powerProfile;
         string reqDeviceId = _deviceId;
         string reqLtoken = _ltoken;
-        _registerInFlight = true;
-        _authenticatedLogin = null;
-        _previousRegisterDeviceId = _lastRegisterDeviceId;
-        _lastRegisterDeviceId = reqDeviceId;
-        _lastRegisterLtoken = reqLtoken;
-        _registeredLtoken = reqLtoken;
-        _pendingFallbackDeviceSecret = DeviceIdentity.GenerateDeviceSecret();
-        _registeredStandaloneFiles = CanHostStandaloneFiles();
-        bool sent = await SendJsonAsync(ws, new
+        var fallback = DeviceIdentity.GenerateDeviceSecret();
+        bool standaloneFiles = CanHostStandaloneFiles();
+        lock (_heartbeatLock)
+        {
+            if (ws != _ws || !_registerInFlight) return Task.FromResult(false);
+            _previousRegisterDeviceId = _lastRegisterDeviceId;
+            _lastRegisterDeviceId = reqDeviceId;
+            _lastRegisterLtoken = reqLtoken;
+            _registeredLtoken = reqLtoken;
+            _pendingFallbackDeviceSecret = fallback;
+            _registeredStandaloneFiles = standaloneFiles;
+        }
+        return SendJsonAsync(ws, new
         {
             type = "register",
             routeIpv4 = _routeIpv4.Address,
             deviceId = reqDeviceId,
             deviceSecret = _deviceSecret,
-            fallbackDeviceSecret = _pendingFallbackDeviceSecret,
-            instanceId = _instanceId,
+            fallbackDeviceSecret = fallback,
+            instanceId = _installation.Id,
             supportsDeviceIdReassign = true,
             deviceName = _deviceName,
             allowInput = _allowRemote && CanHostInput(),
             allowRemote = _allowRemote,
-            allowStandaloneFiles = _registeredStandaloneFiles,
+            allowStandaloneFiles = standaloneFiles,
             allowQuickLaunch = _allowQuickLaunch,
             capabilities = new { remoteUpdate = CanReceiveRemoteUpdate },
             clientVersion = AppVersionInfo.Current,
@@ -1099,28 +1125,24 @@ public sealed partial class SignalingClient : IDisposable
                     wolBroadcasts = profile.AllowRemotePower ? profile.BroadcastAddresses : new List<string>(),
                     wolReady = profile.AllowRemotePower && profile.WolReady
                 }
-        }, CancellationToken.None);
-        if (!sent)
-        {
-            _registerInFlight = false;
-        }
+        }, ct);
     }
 
     public void Stop()
     {
-        StopInternal(resetState: true);
+        lock (_lifecycleLock) StopInternal(resetState: true);
     }
 
     private void StopInternal(bool resetState)
     {
-        _isTransportRegistered = false;
-        _authenticatedLogin = null;
-        _registerInFlight = false;
-        CompletePendingRegister(false);
-        CompletePendingPong(false);
-
-        var oldCts = Interlocked.Exchange(ref _loopCts, null);
-        var oldWs = Interlocked.Exchange(ref _ws, null);
+        CancellationTokenSource? oldCts;
+        HttpsSignalChannel? oldWs;
+        lock (_heartbeatLock)
+        {
+            oldCts = Interlocked.Exchange(ref _loopCts, null);
+            oldWs = Interlocked.Exchange(ref _ws, null);
+            ClearTransportState();
+        }
 
         try
         {
@@ -1136,6 +1158,16 @@ public sealed partial class SignalingClient : IDisposable
             Interlocked.Exchange(ref _consecutiveFailures, 0);
             SetState(SignalingConnectionState.Disconnected, "Stopped");
         }
+    }
+
+    private void ClearTransportState()
+    {
+        _isTransportRegistered = false;
+        _authenticatedLogin = null;
+        _registerInFlight = false;
+        _registration?.Pending?.TrySetResult(false);
+        _registration = null;
+        CompletePendingPong(false);
     }
 
     public async Task UpdateAuthTokenAsync(string? ltoken)
