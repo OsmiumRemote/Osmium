@@ -130,11 +130,9 @@ class SessionView extends StatefulWidget {
   State<SessionView> createState() => _SessionViewState();
 }
 
-class _SessionViewState extends State<SessionView>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+class _SessionViewState extends State<SessionView> with WidgetsBindingObserver {
   static bool _savedRailFolded = false;
 
-  late final AnimationController _videoReveal;
   final _keyboardCover = ValueNotifier<KeyboardCover>((
     height: 0,
     floating: null,
@@ -171,13 +169,7 @@ class _SessionViewState extends State<SessionView>
   @override
   void initState() {
     super.initState();
-    _videoReveal = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 180),
-      value: widget.signals.firstFrame.value ? 1 : 0,
-    );
     widget.signals.phase.addListener(_onPhaseChanged);
-    widget.signals.firstFrame.addListener(_onFirstFrame);
     widget.signals.textFocus.addListener(_onTextFocus);
     widget.signals.revision.addListener(_syncPhysicalKeyboard);
     _appFocused =
@@ -185,7 +177,6 @@ class _SessionViewState extends State<SessionView>
     WidgetsBinding.instance.addObserver(this);
     FocusManager.instance.addListener(_onKeyboardFocusChanged);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
-    _onFirstFrame();
   }
 
   bool _onHardwareKey(KeyEvent event) {
@@ -272,11 +263,9 @@ class _SessionViewState extends State<SessionView>
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     widget.controller.setPhysicalKeyboardActive(false);
     widget.signals.phase.removeListener(_onPhaseChanged);
-    widget.signals.firstFrame.removeListener(_onFirstFrame);
     widget.signals.textFocus.removeListener(_onTextFocus);
     widget.signals.revision.removeListener(_syncPhysicalKeyboard);
     _lowerTimer?.cancel();
-    _videoReveal.dispose();
     _keyboardCover.dispose();
     super.dispose();
   }
@@ -360,16 +349,6 @@ class _SessionViewState extends State<SessionView>
         );
       },
     );
-  }
-
-  void _onFirstFrame() {
-    if (!mounted || !widget.signals.firstFrame.value) return;
-    if (_videoReveal.value >= 1) return;
-    if (OsmiumMotion.reduced(context)) {
-      _videoReveal.value = 1;
-    } else {
-      _videoReveal.forward();
-    }
   }
 
   /// A text field taking focus on the host brings up the phone IME; focus
@@ -487,7 +466,9 @@ class _SessionViewState extends State<SessionView>
                 child: TouchControlLayer(
                   controller: widget.controller,
                   signals: widget.signals,
-                  videoReveal: _videoReveal,
+                  // Paint the texture behind the opaque connection overlay.
+                  // Only the overlay fades when the first frame arrives.
+                  videoReveal: const AlwaysStoppedAnimation<double>(1),
                   controlMode: settings.controlMode,
                   displayMode: settings.displayMode,
                   devicePixelRatio: MediaQuery.devicePixelRatioOf(context),

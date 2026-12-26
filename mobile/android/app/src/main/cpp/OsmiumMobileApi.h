@@ -77,7 +77,9 @@ typedef struct OsmiumMobileGamepadState
 } OsmiumMobileGamepadState;
 
 // Event types polled safely from Dart via OsmiumMobile_PollEvent
-// 1 = FirstFrameRendered (no payload)
+// 1 = FirstFrameRendered (native-endian uint32_t[4] or [8], ms since session creation:
+//     first video chunk, first complete keyframe, decode start, render. Android appends
+//     codec create start, created, ready, first input queued. UINT32_MAX if unavailable.)
 // 2 = HostStatusJson (UTF-8 JSON payload)
 // 3 = AuxData (binary payload)
 // 4 = SessionEnded (UTF-8 reason payload)
