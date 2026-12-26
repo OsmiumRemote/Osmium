@@ -201,6 +201,7 @@ namespace osmium
         bool VerifyProbeDirectEncrypted(OsmiumTransport& probe, bool separateKey);
         bool ConfirmProbeOnRelay(uint16_t round, const uint8_t token[16]);
         bool WaitForAlternateDirect(OsmiumTransport& probe, int32_t fromRoute);
+        bool FinishUpgrade(OsmiumTransport& probe, int32_t fromRoute, uint16_t round, bool confirmOnCandidate);
         bool UsesPersistentRoutes() const;
         bool CanStartProbe(bool fromRelay) const
         {
@@ -234,7 +235,8 @@ namespace osmium
         bool DecryptFrame(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain, bool viaRelay);
         bool UnframePlaintext(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain, bool viaRelay);
         bool RecordReceivedSequence(uint64_t seq, bool viaRelay);
-        void SwitchMediaPath(int32_t route, bool resetPacketTotals = false);
+        void SwitchMediaPath(int32_t route, bool resetPacketTotals = false,
+                             relaypath::FirstDirectPacket* first = nullptr);
         void RefreshSessionKeyForRole();
         bool SendRawEncrypted(proto::AppPacketType pktType, const void* payload, size_t payloadLen,
                               bool forceRelay = false);
@@ -295,6 +297,7 @@ namespace osmium
 
         std::mutex m_SendMutex;
         std::mutex m_RecvCryptoMutex;
+        relaypath::FirstDirectPacket m_FirstDirect;
 
         std::atomic<uint64_t> m_SendSequence{1};
         uint8_t m_NoncePrefix[4]{};

@@ -93,7 +93,7 @@ namespace
             token, policy, measured);
     }
 
-    enum class Reply { Echo, Stale, Lost, Commit, WrongToken, Legacy, NoResponse, Relay };
+    enum class Reply { Echo, Stale, Lost, Commit, WrongToken, Legacy, NoResponse, Relay, ReadyOnly, SilentRelay };
 
     bool RunStandby(Reply reply, uint64_t& now, osmium::relaypath::StandbyPolicy& policy)
     {
@@ -102,6 +102,8 @@ namespace
         proto::P2pStandbyPayload peer{};
         bool sent = false;
         uint8_t serial = 0;
+        relaypath::FirstDirectPacket first;
+        const bool mixed = reply == Reply::Relay || reply == Reply::ReadyOnly || reply == Reply::SilentRelay;
         return relaypath::HoldDirectStandby(
             [&] { return now; },
             [&](const proto::P2pStandbyPayload& outgoing)
@@ -118,7 +120,24 @@ namespace
             [&](std::vector<uint8_t>& bytes, bool switching)
             {
                 now += 40;
-                if (reply == Reply::NoResponse) return 0;
+                if (reply == Reply::NoResponse || reply == Reply::SilentRelay) return 0;
+                if (mixed)
+                {
+                    if (switching && reply == Reply::Relay)
+                    {
+                        assert(sent);
+                        first.bytes.assign(sizeof(proto::PingPongPayload), 0);
+                        first.bytes[0] = static_cast<uint8_t>(proto::AppPacketType::Ping);
+                    }
+                    else
+                    {
+                        peer.hdr.type = static_cast<uint8_t>(proto::AppPacketType::P2pPathProbe);
+                        peer.ready = 1;
+                        bytes.resize(sizeof(peer));
+                        std::memcpy(bytes.data(), &peer, sizeof(peer));
+                    }
+                    return 1; // MobileTransport returns success rather than a byte count.
+                }
                 if (switching && (reply == Reply::Commit || reply == Reply::WrongToken))
                 {
                     if (now < 1600) return 0;
@@ -140,7 +159,7 @@ namespace
                 return static_cast<int>(bytes.size());
             },
             [] { return true; }, [&] { return now < 4500; }, [](uint64_t) {},
-            reply == Reply::Relay ? nullptr : token, policy);
+            mixed ? nullptr : token, policy, 0, &first);
     }
 
     void CheckLegacyReady(bool fromRelay, bool dropHostReplies)
@@ -201,6 +220,10 @@ namespace
         assert(session.CanProbe(true, true, persistent));
         now = 0;
         assert(RunStandby(Reply::Relay, now, session));
+        now = 0;
+        assert(!RunStandby(Reply::ReadyOnly, now, session));
+        now = 0;
+        assert(!RunStandby(Reply::SilentRelay, now, session));
         assert(!session.CanProbe(false, true, persistent));
         assert(relaypath::StandbyPolicy{}.CanProbe(false, true, persistent));
     }
@@ -239,6 +262,25 @@ namespace
 
 int main()
 {
+    using namespace osmium;
+    std::mutex receiveLock;
+    relaypath::FirstDirectPacket first, session;
+    std::vector<uint8_t> out;
+    uint64_t sequence = 0;
+    for (auto type : {proto::AppPacketType::AuxData, proto::AppPacketType::KcpSegment})
+    {
+        first.bytes = {static_cast<uint8_t>(type), 1, 2, 3, 4};
+        first.sequence = 42;
+        session.Publish(&first);
+        assert(session.Take(receiveLock, out, &sequence));
+        assert(out.size() == 5 && out[0] == static_cast<uint8_t>(type));
+        assert(sequence == (type == proto::AppPacketType::KcpSegment ? 0u : 42u));
+        assert(!session.Take(receiveLock, out, &sequence));
+    }
+    first.bytes = {1, 2, 3, 4};
+    session.Publish(&first);
+    session.Publish(nullptr);
+    assert(!session.Take(receiveLock, out));
     CheckMixedVersions();
     CheckHandoff();
     assert(RunProbe(0, true));

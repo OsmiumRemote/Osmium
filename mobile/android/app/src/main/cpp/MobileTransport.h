@@ -200,7 +200,8 @@ namespace osmium::mobile
         bool DecryptFrame(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain, bool viaRelay);
         bool UnframePlaintext(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain, bool viaRelay);
         bool RecordReceivedSequence(uint64_t seq, bool viaRelay);
-        void SwitchMediaPath(int32_t route, bool resetPacketTotals = false);
+        void SwitchMediaPath(int32_t route, bool resetPacketTotals = false,
+                             relaypath::FirstDirectPacket* first = nullptr);
         bool SendRawEncrypted(proto::AppPacketType type, const void* appPayload, size_t len, bool forceRelay = false);
         void SendKcpSegments(const std::vector<std::vector<uint8_t>>& segments);
         bool HandleIncomingKcpSegment(const uint8_t* segData, size_t segLen, std::vector<uint8_t>& outPlain);
@@ -224,6 +225,7 @@ namespace osmium::mobile
         }
         bool IsLanPath() const;
         bool WaitForAlternateDirect(MobileTransport& probe, int32_t fromRoute);
+        bool FinishUpgrade(MobileTransport& probe, int32_t fromRoute, uint16_t round, bool confirmOnCandidate);
         bool ConfirmProbeOnRelay(uint16_t round, const uint8_t token[16]);
         void TickDirectPath();
         void ReturnToRelay(uint16_t epoch, bool stayOnRelay);
@@ -312,6 +314,7 @@ namespace osmium::mobile
 
         std::mutex m_SendMutex;
         std::mutex m_RecvCryptoMutex;
+        relaypath::FirstDirectPacket m_FirstDirect;
         Aes256GcmContext m_EncCtx;
         Aes256GcmContext m_DecCtx;
         uint8_t m_MasterKey[32]{};

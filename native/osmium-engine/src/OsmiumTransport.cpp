@@ -2832,9 +2832,10 @@ namespace osmium
         return true;
     }
 
-    void OsmiumTransport::SwitchMediaPath(int32_t route, bool resetPacketTotals)
+    void OsmiumTransport::SwitchMediaPath(int32_t route, bool resetPacketTotals, relaypath::FirstDirectPacket* first)
     {
         std::lock_guard<std::mutex> lock(m_RecvCryptoMutex);
+        m_FirstDirect.Publish(first);
         m_FirstRecvSeq = m_MaxRecvSeq = m_RecvWindowMask = 0;
         m_WinStartMs = m_WinRecv = m_WinLost = m_PrevWinRecv = m_PrevWinLost = 0;
         if (resetPacketTotals)
@@ -3936,6 +3937,17 @@ namespace osmium
         TickDirectPath();
         if (m_RelayMode.load(std::memory_order_acquire)) return 0;
 
+        if (m_FirstDirect.Take(m_RecvCryptoMutex, outPlaintext))
+        {
+            if (outPlaintext[0] == static_cast<uint8_t>(proto::AppPacketType::KcpSegment))
+            {
+                auto raw = std::move(outPlaintext);
+                if (!HandleIncomingKcpSegment(raw.data() + sizeof(proto::AppPacketHeader),
+                        raw.size() - sizeof(proto::AppPacketHeader), outPlaintext)) return 0;
+            }
+            return static_cast<int>(outPlaintext.size());
+        }
+
         const SOCKET activeSock = m_ActiveSock.load(std::memory_order_acquire);
         if (activeSock == INVALID_SOCKET)
             return m_RelayRebinding.load(std::memory_order_acquire) || m_RelayMode.load() ? 0 : -1;
@@ -4050,7 +4062,20 @@ namespace osmium
             if (m_RelayMode.load(std::memory_order_acquire) ||
                 m_ActiveSock.load(std::memory_order_acquire) != activeSock) return 0;
             // The peer may already be using the session key on this socket.
-            // Ignore its media without feeding it to the probe decoder or starving the standby timer.
+            // Keep the first authenticated session packet when the peer has no commit echo.
+            if (handoff && !m_ProbeFeedback.echo && handoff->m_RelayMode.load())
+            {
+                // A small session packet can have the same size as a probe.
+                if (static_cast<size_t>(n) == sizeof(proto::EncryptedFrameHeader) + sizeof(proto::P2pStandbyPayload) &&
+                    DecryptFrame(buf, static_cast<size_t>(n), outPlaintext, false))
+                    return static_cast<int>(outPlaintext.size());
+                if ((!udpConn && !IsSameAddr(from, m_PeerDirectAddr)) ||
+                    !handoff->DecryptFrame(buf, static_cast<size_t>(n), outPlaintext, false) ||
+                    outPlaintext.size() < sizeof(proto::AppPacketHeader) ||
+                    outPlaintext[0] == static_cast<uint8_t>(proto::AppPacketType::P2pUpgradeControl)) return 0;
+                m_FirstDirect.bytes = std::move(outPlaintext);
+                return 1;
+            }
             if (handoff && static_cast<size_t>(n) != sizeof(proto::EncryptedFrameHeader) + sizeof(proto::P2pStandbyPayload))
             {
                 if (static_cast<size_t>(n) == sizeof(proto::EncryptedFrameHeader) + sizeof(proto::P2pUpgradeHeader) &&
@@ -4426,7 +4451,7 @@ namespace osmium
                              !probe.m_ProbeCancelled.load() && GetTransportRoute() == fromRoute; },
                 [&](uint64_t seen) { m_DirectStandbyRxMs.store(seen, std::memory_order_relaxed); },
                 readyToLeaveRelay && !probe.m_ProbeFeedback.echo ? nullptr : probe.m_SessionToken,
-                m_StandbyPolicy, readyToLeaveRelay ? probe.m_ProbeFeedback.rttP90 : 0);
+                m_StandbyPolicy, readyToLeaveRelay ? probe.m_ProbeFeedback.rttP90 : 0, &probe.m_FirstDirect);
             m_DirectStandbyRxMs.store(0, std::memory_order_relaxed);
             return shouldPromote;
         }
@@ -4439,6 +4464,29 @@ namespace osmium
             },
             [&](std::vector<uint8_t>& received) { return probe.ReceiveEncrypted(received, 40); },
             [&] { return !m_Closed.load() && GetTransportRoute() == fromRoute; });
+    }
+
+    bool OsmiumTransport::FinishUpgrade(OsmiumTransport& probe, int32_t fromRoute, uint16_t round, bool confirmOnCandidate)
+    {
+        const bool ready = confirmOnCandidate ? WaitForAlternateDirect(probe, fromRoute)
+                                              : ConfirmProbeOnRelay(round, probe.m_SessionToken);
+        if (ready && PromoteFromProbeTransport(probe, fromRoute, round)) return true;
+
+        // An older peer may have already switched before its first packet
+        // reached us. Cancel only that round on the original relay.
+        if (UsesPersistentRoutes() && !probe.m_ProbeFeedback.echo &&
+            fromRoute == static_cast<int32_t>(TransportRoute::CloudRelay))
+        {
+            uint8_t token[16];
+            {
+                std::lock_guard<std::mutex> lock(m_UpgradeMutex);
+                if (m_UpgradeStop || !m_RelayMode.load() || m_ActiveUpgradeProbe.get() != &probe ||
+                    (probe.m_ProbeCancelled.load() && !m_RelayPreferred)) return false;
+                std::memcpy(token, m_SessionToken, sizeof(token));
+            }
+            SendUpgradeControl(proto::P2pUpgradeOp::ReturnToRelay, round, token, "", true);
+        }
+        return false;
     }
 
     void OsmiumTransport::TickDirectPath()
@@ -4726,7 +4774,7 @@ namespace osmium
         }
         m_DirectStandbyRxMs.store(0, std::memory_order_relaxed);
         m_DirectBadSince.store(0, std::memory_order_release);
-        SwitchMediaPath(wonRoute);
+        SwitchMediaPath(wonRoute, false, &probe.m_FirstDirect);
         m_RelayRecvCv.notify_all();
 
         if (m_KcpEnabled.load(std::memory_order_acquire))
@@ -4942,12 +4990,7 @@ namespace osmium
                     const bool confirmOnCandidate = CanUseDirectControl();
                     budget.unlock();
                     const bool verified = VerifyProbeDirectEncrypted(*probe, confirmOnCandidate);
-                    if (verified &&
-                        (confirmOnCandidate ? WaitForAlternateDirect(*probe, fromRoute) :
-                            ConfirmProbeOnRelay(roundId, tok)))
-                    {
-                        PromoteFromProbeTransport(*probe, fromRoute, roundId);
-                    }
+                    if (verified) FinishUpgrade(*probe, fromRoute, roundId, confirmOnCandidate);
                 }
                 probe->Close();
                 clearRunning();
@@ -5127,10 +5170,7 @@ namespace osmium
                     budget.unlock();
                     const bool verified = VerifyProbeDirectEncrypted(*probe, confirmOnCandidate);
                     if (verified && ipv4Standby) OSM_LOG_INFO("IPv4 P2P standby verified (round=%u)", roundId);
-                    if (verified &&
-                        (confirmOnCandidate ? WaitForAlternateDirect(*probe, fromRoute) :
-                            ConfirmProbeOnRelay(roundId, probeToken)) &&
-                        PromoteFromProbeTransport(*probe, fromRoute, roundId))
+                    if (verified && FinishUpgrade(*probe, fromRoute, roundId, confirmOnCandidate))
                     {
                         probe->Close();
                         std::lock_guard<std::mutex> lock(m_UpgradeMutex);
