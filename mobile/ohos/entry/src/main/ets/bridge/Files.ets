@@ -81,8 +81,15 @@ export class MobileFiles {
   }
 
   async exportLog(name: string): Promise<boolean> {
-    if (!/^osmium-session-[0-9]{1,18}\.log$/.test(name)) return false
-    return this.exportDocument(this.context.filesDir + '/session-logs/' + name, name)
+    if (!/^osmium-(?:session|export)-[0-9]{1,18}\.log$/.test(name)) return false
+    const directory = this.context.filesDir + '/session-logs'
+    const path = directory + '/' + name
+    try {
+      if (!(await fs.lstat(directory)).isDirectory() || !(await fs.lstat(path)).isFile()) return false
+    } catch (_) {
+      return false
+    }
+    return this.exportDocument(path, name)
   }
 
   async exportFile(path: string): Promise<boolean> {

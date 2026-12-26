@@ -443,11 +443,11 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun shareSessionDebugLog(name: String?): Boolean {
-        if (name == null || !Regex("""osmium-session-[0-9]{1,18}\.log""").matches(name)) return false
+        if (name == null || !Regex("""osmium-(?:session|export)-[0-9]{1,18}\.log""").matches(name)) return false
         return try {
-            val directory = File(filesDir, "session-logs").canonicalFile
-            val file = File(directory, name).canonicalFile
-            if (file.parentFile != directory || !file.isFile) return false
+            val directory = File(filesDir.canonicalFile, "session-logs")
+            val file = File(directory, name)
+            if (file.canonicalFile != file || !file.isFile) return false
 
             val uri = FileProvider.getUriForFile(this, "$packageName.session-logs", file)
             val send = Intent(Intent.ACTION_SEND).apply {
