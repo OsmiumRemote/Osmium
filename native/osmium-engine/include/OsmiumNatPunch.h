@@ -901,8 +901,11 @@ namespace osmium::natpunch
     {
     public:
         PortSweep(uint16_t hintPort1 = 0, uint16_t hintPort2 = 0,
-                  const std::vector<uint16_t>& predictedPorts = {}, bool prioritizeObservedRange = false)
+                  const PunchPlan& plan = {}, NatKind peer = NatKind::Unknown, bool background = false)
         {
+            const bool predicted = plan.mode == PunchMode::BothEasySym && !plan.peerPorts.empty();
+            const bool repeat = plan.mode == PunchMode::SymToSymHard;
+            const bool nearby = peer == NatKind::SymHard && (repeat || plan.mode == PunchMode::SymToCone_ConeSide);
             constexpr uint16_t kMinPort = 1024;
             constexpr uint16_t kMaxPort = 65535;
             constexpr size_t kTotalPorts = kMaxPort - kMinPort + 1;
@@ -914,7 +917,7 @@ namespace osmium::natpunch
             const bool hasH1 = validHint(hintPort1);
             const bool hasH2 = validHint(hintPort2);
 
-            if (!hasH1 && !hasH2 && predictedPorts.empty())
+            if (!hasH1 && !hasH2 && !predicted)
             {
                 m_Ports.resize(kTotalPorts);
                 std::iota(m_Ports.begin(), m_Ports.end(), kMinPort);
@@ -925,11 +928,14 @@ namespace osmium::natpunch
 
             std::vector<uint8_t> used(kTotalPorts, 0);
             m_Ports.reserve(kTotalPorts);
-            for (uint16_t port : predictedPorts)
+            if (predicted)
             {
-                if (port < kMinPort || used[port - kMinPort]) continue;
-                used[port - kMinPort] = 1;
-                m_Ports.push_back(port);
+                for (uint16_t port : plan.peerPorts)
+                {
+                    if (port < kMinPort || used[port - kMinPort]) continue;
+                    used[port - kMinPort] = 1;
+                    m_Ports.push_back(port);
+                }
             }
             auto appendRange = [&](uint16_t lo, uint16_t hi)
             {
@@ -956,19 +962,30 @@ namespace osmium::natpunch
             if (hasH1 && hasH2)
             {
                 const int diff = std::abs(static_cast<int>(hintPort1) - static_cast<int>(hintPort2));
-                if (prioritizeObservedRange && diff <= 256)
+                if (nearby && diff <= 256)
                 {
                     const int width = (std::max)(320, diff + 128);
                     const int midpoint = (static_cast<int>(hintPort1) + static_cast<int>(hintPort2)) / 2;
                     const int start = std::clamp(midpoint - width / 2, static_cast<int>(kMinPort),
                                                  static_cast<int>(kMaxPort) - width + 1);
-                    const size_t first = m_Ports.size();
-                    appendRange(static_cast<uint16_t>(start), static_cast<uint16_t>(start + width - 1));
-                    std::vector<uint16_t> window(m_Ports.begin() + first, m_Ports.end());
-                    for (int pass = 0; pass < 2; ++pass)
+                    // Try the measured cluster before the outer range, with the
+                    // same packet budget, including across port block boundaries.
+                    const int inner = (std::max)(64, 2 * diff);
+                    if (inner < width)
                     {
-                        std::shuffle(window.begin(), window.end(), rng);
-                        m_Ports.insert(m_Ports.end(), window.begin(), window.end());
+                        const int lo = std::clamp(midpoint - inner / 2, start, start + width - inner);
+                        appendRange(static_cast<uint16_t>(lo), static_cast<uint16_t>(lo + inner - 1));
+                    }
+                    appendRange(static_cast<uint16_t>(start), static_cast<uint16_t>(start + width - 1));
+                    if (background) return; // At most 320 entries are consumed.
+                    if (repeat)
+                    {
+                        auto window = m_Ports;
+                        for (int pass = 0; pass < 2; ++pass)
+                        {
+                            std::shuffle(window.begin(), window.end(), rng);
+                            m_Ports.insert(m_Ports.end(), window.begin(), window.end());
+                        }
                     }
                 }
                 if (diff <= 256 && (hintPort1 >> 8) == (hintPort2 >> 8))

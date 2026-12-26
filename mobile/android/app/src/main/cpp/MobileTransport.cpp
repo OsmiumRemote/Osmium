@@ -1475,18 +1475,7 @@ namespace osmium::mobile
                     m_SweepHintIp != peerPublicIp || m_SweepHintPort1 != h1 || m_SweepHintPort2 != h2;
                 if (needFreshSweep)
                 {
-                    if (plan.mode == natpunch::PunchMode::BothEasySym)
-                    {
-                        m_PortSweep = std::make_unique<natpunch::PortSweep>(h1, h2, plan.peerPorts);
-                    }
-                    else
-                    {
-                        const bool prioritizeObservedRange = peerNat == natpunch::NatKind::SymHard &&
-                            (plan.mode == natpunch::PunchMode::SymToSymHard ||
-                             (m_BackgroundProbe && plan.mode == natpunch::PunchMode::SymToCone_ConeSide));
-                        m_PortSweep = std::make_unique<natpunch::PortSweep>(
-                            h1, h2, std::vector<uint16_t>{}, prioritizeObservedRange);
-                    }
+                    m_PortSweep = std::make_unique<natpunch::PortSweep>(h1, h2, plan, peerNat, m_BackgroundProbe);
                     m_SweepHintIp = peerPublicIp;
                     m_SweepHintPort1 = h1;
                     m_SweepHintPort2 = h2;
@@ -1606,6 +1595,7 @@ namespace osmium::mobile
             }
 
             uint64_t elapsed = now - tStart;
+            // Try predictions alongside the advertised candidates, never instead of them.
             const bool predictingPorts = !initialPeerPorts.empty() && elapsed < predictionEnd;
             if (predictingPorts && elapsed >= tStartNonLan && !receivedAck)
             {
@@ -1628,8 +1618,6 @@ namespace osmium::mobile
                     const auto& cand = peerCandidates[(nextBackgroundCandidate + i) % peerCandidates.size()];
                     if (cand.tier > 1 && elapsed < tStartNonLan) continue;
                     if (cand.tier == 2 && m_Sock6 < 0) continue;
-                    if (predictingPorts && cand.tier == 3 && cand.type != "pub4" && cand.addr.ss_family == AF_INET &&
-                        reinterpret_cast<const sockaddr_in*>(&cand.addr)->sin_addr.s_addr == peerPublicIp) continue;
                     if (receivedAck && cand.tier > bestTier) continue;
                     if (localNominated && cand.tier == bestTier) continue;
                     if (cand.addr.ss_family == AF_INET6)

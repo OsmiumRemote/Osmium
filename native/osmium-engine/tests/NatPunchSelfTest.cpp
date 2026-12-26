@@ -215,6 +215,20 @@ int main()
 
     
     
+    // A narrow mapping can straddle a block boundary. Do not spend the
+    // beginning of a short background attempt on the surrounding range.
+    const auto clustered = PlanPunch(cone, NatKind::SymHard, 0, 40951, 40969);
+    PortSweep foreground(40951, 40969, clustered, NatKind::SymHard);
+    foreground.Take(768, batch);
+    CHECK(std::set<uint16_t>(batch.begin(), batch.end()).size() == 768);
+    PortSweep nearby(40951, 40969, clustered, NatKind::SymHard, true);
+    nearby.Take(64, batch);
+    CHECK(std::set<uint16_t>(batch.begin(), batch.end()).size() == 64);
+    for (uint16_t port : batch) CHECK(port >= 40928 && port < 40992);
+    nearby.Take(256, batch);
+    CHECK(std::set<uint16_t>(batch.begin(), batch.end()).size() == 256);
+    for (uint16_t port : batch) CHECK(port < 40928 || port >= 40992);
+
     PortSweep pbaSweep(25100, 26000);
     pbaSweep.Take(512, batch);
     for (uint16_t p : batch)
