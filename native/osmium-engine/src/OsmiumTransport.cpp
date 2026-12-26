@@ -154,12 +154,40 @@ namespace osmium
         };
 
         std::mutex g_StunDnsCacheMutex;
+        std::mutex g_GatewayMissMutex;
+        natpunch::GatewayDiscoveryMiss g_GatewayMiss;
         std::unordered_map<std::string, CachedIpv4Dns> g_StunDnsCache;
 
-        SOCKET OpenExtraPunchSocketOnPort(uint16_t localPort)
+        bool SetOutboundInterface(SOCKET sock, uint32_t index)
+        {
+            const auto value = htonl(index);
+            return setsockopt(sock, IPPROTO_IP, IP_UNICAST_IF,
+                              reinterpret_cast<const char*>(&value), sizeof(value)) == 0;
+        }
+
+        bool UsesLocalProxyRoute(const sockaddr_in& destination)
+        {
+            SOCKADDR_INET target{}, source{};
+            target.Ipv4 = destination;
+            MIB_IPFORWARD_ROW2 route{};
+            if (GetBestRoute2(nullptr, 0, nullptr, &target, 0, &route, &source) != NO_ERROR) return false;
+            MIB_IF_ROW2 adapter{};
+            adapter.InterfaceLuid = route.InterfaceLuid;
+            if (GetIfEntry2(&adapter) != NO_ERROR || adapter.InterfaceAndOperStatusFlags.HardwareInterface)
+                return false;
+            return natpunch::IsLocalProxyAdapterText(WideToAsciiLossy(adapter.Alias).c_str()) ||
+                   natpunch::IsLocalProxyAdapterText(WideToAsciiLossy(adapter.Description).c_str());
+        }
+
+        SOCKET OpenExtraPunchSocket(uint32_t interfaceIndex, uint16_t localPort = 0)
         {
             SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
             if (s == INVALID_SOCKET) return s;
+            if (interfaceIndex && !SetOutboundInterface(s, interfaceIndex))
+            {
+                closesocket(s);
+                return INVALID_SOCKET;
+            }
             sockaddr_in any{};
             any.sin_family = AF_INET;
             any.sin_port = htons(localPort);
@@ -176,15 +204,10 @@ namespace osmium
                      nullptr);
             return s;
         }
-
-        SOCKET OpenExtraPunchSocket()
-        {
-            return OpenExtraPunchSocketOnPort(0);
-        }
     }
 
-    OsmiumTransport::OsmiumTransport(bool enableIPv6Direct)
-        : m_EnableIPv6Direct(enableIPv6Direct)
+    OsmiumTransport::OsmiumTransport(bool enableIPv6Direct, bool bypassLocalProxy)
+        : m_EnableIPv6Direct(enableIPv6Direct), m_BypassLocalProxy(bypassLocalProxy)
     {
         if (!BCRYPT_SUCCESS(
             BCryptGenRandom(nullptr, m_NoncePrefix, sizeof(m_NoncePrefix), BCRYPT_USE_SYSTEM_PREFERRED_RNG)))
@@ -430,13 +453,21 @@ namespace osmium
         {
             auto& target = targets[i];
             const auto& lookup = lookups[i];
-            if (!target.resolved && lookup.error == 0 && lookup.result && lookup.result->ai_addrlen >= sizeof(
-                sockaddr_in))
+            if (!target.resolved && lookup.error == 0)
             {
-                target.addr4.sin_addr = reinterpret_cast<const sockaddr_in*>(lookup.result->ai_addr)->sin_addr;
-                target.resolved = true;
-                std::lock_guard<std::mutex> lock(g_StunDnsCacheMutex);
-                g_StunDnsCache[target.host] = CachedIpv4Dns{target.addr4.sin_addr, NowMillis() + 300000ULL};
+                // Prefer a usable A record over a synthetic 198.18/15 answer.
+                // Preserve private/custom STUN endpoints and never cache fake IPs.
+                for (auto* ai = lookup.result; ai; ai = ai->ai_next)
+                {
+                    if (ai->ai_family != AF_INET || !ai->ai_addr || ai->ai_addrlen < sizeof(sockaddr_in)) continue;
+                    target.addr4.sin_addr = reinterpret_cast<const sockaddr_in*>(ai->ai_addr)->sin_addr;
+                    target.resolved = true;
+                    if (natpunch::ClassifyIPv4(ntohl(target.addr4.sin_addr.s_addr)) == natpunch::IPv4Class::Invalid)
+                        continue;
+                    std::lock_guard<std::mutex> lock(g_StunDnsCacheMutex);
+                    g_StunDnsCache[target.host] = CachedIpv4Dns{target.addr4.sin_addr, NowMillis() + 300000ULL};
+                    break;
+                }
             }
             if (target.resolved)
             {
@@ -593,8 +624,8 @@ namespace osmium
             else
             {
                 int addrLen6 = sizeof(bindAddr6);
-                getsockname(m_Sock6, reinterpret_cast<sockaddr*>(&bindAddr6), &addrLen6);
-                m_LocalPort6 = ntohs(bindAddr6.sin6_port);
+                m_LocalPort6 = getsockname(m_Sock6, reinterpret_cast<sockaddr*>(&bindAddr6), &addrLen6) == 0
+                    ? ntohs(bindAddr6.sin6_port) : 0;
             }
         }
 
@@ -756,6 +787,8 @@ namespace osmium
                         }
                         if (candTier == 2)
                         {
+                            if (!m_BackgroundProbe && (pub6List.size() >= natpunch::kMaxPublicIPv6Candidates ||
+                                natpunch::ContainsPublicIPv6Address(pub6List, *sa6))) continue;
                             const bool isTemp = (ua->SuffixOrigin == IpSuffixOriginRandom);
                             if (isTemp)
                             {
@@ -831,18 +864,45 @@ namespace osmium
 
         portmap::PortMapResult upnpResult;
         std::thread upnpThread;
-        if (!m_BackgroundProbe && probePublic && primaryLanIpHost != 0 && m_LocalPort4 > 0)
+        const uint64_t startedDiscovery = NowMillis();
+        const bool mapPort = !m_BackgroundProbe && probePublic && primaryLanIpHost != 0 && m_LocalPort4 > 0;
+        const bool dualStack = mapPort && primaryGatewayIpHost != 0 && !pub6List.empty();
+        std::array<uint8_t, 16> v6Network{};
+        bool recentMiss = false;
+        uint64_t mappingMs = 0;
+        if (dualStack)
+        {
+            const auto& ip = reinterpret_cast<const sockaddr_in6*>(&pub6List.front().addr)->sin6_addr;
+            std::memcpy(v6Network.data(), &ip, v6Network.size());
+            std::lock_guard lock(g_GatewayMissMutex);
+            recentMiss = g_GatewayMiss.Matches(primaryLanIpHost, primaryGatewayIpHost, v6Network, startedDiscovery);
+        }
+        if (mapPort && !recentMiss)
         {
             const uint16_t localP4 = m_LocalPort4;
-            upnpThread = std::thread([&upnpResult, primaryLanIpHost, primaryGatewayIpHost, localP4]()
+            upnpThread = std::thread([&upnpResult, &mappingMs, primaryLanIpHost, primaryGatewayIpHost, localP4]()
             {
+                const auto started = NowMillis();
                 upnpResult = portmap::TryMapUdp(primaryLanIpHost, primaryGatewayIpHost, localP4, 3600, 220);
+                mappingMs = NowMillis() - started;
             });
         }
 
         std::vector<CandidateEndpoint> stunCandidates;
         if (probePublic) ProbeStun(stunHost, stunPort, stunCandidates);
+        const uint64_t stunDone = NowMillis();
         if (upnpThread.joinable()) upnpThread.join();
+        if (dualStack && !recentMiss)
+        {
+            std::lock_guard lock(g_GatewayMissMutex);
+            if (!upnpResult.mapped && mappingMs >= 130 && m_LocalNat.kind == natpunch::NatKind::SymHard)
+                g_GatewayMiss = {primaryLanIpHost, primaryGatewayIpHost, v6Network, NowMillis() + 45000};
+            else if (upnpResult.mapped)
+                g_GatewayMiss = {};
+        }
+        if (probePublic && !m_BackgroundProbe)
+            OSM_LOG_INFO("Candidate discovery stunMs=%llu gatewayMs=%llu gatewayWaitMs=%llu recentGatewayMiss=%d",
+                         stunDone - startedDiscovery, mappingMs, NowMillis() - stunDone, recentMiss ? 1 : 0);
 
         if (upnpResult.mapped && upnpResult.externalPort > 0)
         {
@@ -918,6 +978,15 @@ namespace osmium
         }
         for (const auto& c : virtLan4) appendUnique(candidates, c);
 
+        const auto v6Alternates = natpunch::AppendIPv6Fallbacks<sockaddr_in6>(
+            candidates, m_EnableIPv6Direct && !m_BackgroundProbe && m_Sock6 != INVALID_SOCKET, htons(m_LocalPort6));
+        m_AdvertisedV6.clear();
+        for (const auto& candidate : pub6List)
+        {
+            sockaddr_in6 local{};
+            if (natpunch::ReadPublicIPv6(candidate, local))
+                m_AdvertisedV6.push_back(local.sin6_addr);
+        }
         outCandidatesJson = BuildCandidatesJson(candidates);
         {
             std::string lan4Str, pub6Str, srflxStr, vpn4Str, lbStr;
@@ -937,8 +1006,8 @@ namespace osmium
                                             ? pub6Str
                                             : (!srflxStr.empty() ? srflxStr : (!vpn4Str.empty() ? vpn4Str : lbStr)));
         }
-        OSM_LOG_INFO("Direct UDP transport bound (v4=%u, v6=%u, hasPubV6=%d), candidates=%s",
-                     m_LocalPort4, m_LocalPort6, m_HasPublicV6 ? 1 : 0, outCandidatesJson.c_str());
+        OSM_LOG_INFO("Direct UDP transport bound (v4=%u, v6=%u, hasPubV6=%d, v6Alternates=%zu), candidates=%s",
+                     m_LocalPort4, m_LocalPort6, m_HasPublicV6 ? 1 : 0, v6Alternates, outCandidatesJson.c_str());
         return true;
     }
 
@@ -973,12 +1042,42 @@ namespace osmium
         }
 
         ResolveStunTargets(stunTargets);
-        const auto firstTarget = std::find_if(stunTargets.begin(), stunTargets.end(),
-                                              [](const StunProbeTarget& target) { return target.resolved; });
-        if (firstTarget == stunTargets.end()) return;
-
-        m_StunKeepaliveAddr = firstTarget->addr4;
-        m_HasStunKeepaliveAddr = true;
+        const auto resolved = std::count_if(stunTargets.begin(), stunTargets.end(),
+                                             [](const StunProbeTarget& target) { return target.resolved; });
+        if (!resolved)
+        {
+            OSM_LOG_WARN("STUN: no resolved IPv4 targets (%zu configured)", stunTargets.size());
+            return;
+        }
+        if (m_BypassLocalProxy)
+        {
+            const auto wan = std::find_if(stunTargets.begin(), stunTargets.end(), [](const StunProbeTarget& t)
+            {
+                return t.resolved && natpunch::ClassifyIPv4(ntohl(t.addr4.sin_addr.s_addr)) ==
+                    natpunch::IPv4Class::Public;
+            });
+            if (wan != stunTargets.end() && UsesLocalProxyRoute(wan->addr4))
+            {
+                uint32_t index = 0, source = 0;
+                if (ResolveRelayProbeIpv4Route(wan->addr4.sin_addr.s_addr, index, source) &&
+                    SetOutboundInterface(m_Sock4, index))
+                {
+                    m_ProbeInterface = index;
+                    m_ProbeInterfaceApplied = true;
+                    // Synthetic proxy DNS addresses are not usable on the physical route.
+                    for (auto& target : stunTargets)
+                    {
+                        if (target.resolved && natpunch::ClassifyIPv4(ntohl(target.addr4.sin_addr.s_addr)) ==
+                            natpunch::IPv4Class::Invalid)
+                            target.resolved = false;
+                    }
+                }
+                else
+                {
+                    OSM_LOG_WARN("STUN: local proxy route detected, no usable physical interface");
+                }
+            }
+        }
 
         uint8_t osmReq[16]{};
         const uint64_t reqId = NowMicros();
@@ -1224,12 +1323,34 @@ namespace osmium
             }
             const auto sent = static_cast<size_t>(nextSendSeq);
             const auto initialDeadline = sent >= 3 && natObs.empty() ? schedule.quietMs : deadline;
-            waitStunReply(initialDeadline, sent, true);
+            // Match the first wave's sample budget instead of waiting for every
+            // fallback server. Keep collecting if several public exits were seen.
+            const auto required = (std::min<size_t>)(sent, 3);
+            waitStunReply(initialDeadline, required, true);
             if (initialDeadline < deadline && !natObs.empty())
+                waitStunReply(deadline, required, true);
+            if (natObs.size() >= 3 && natpunch::ClassifyNat(natObs).multipleExits)
                 waitStunReply(deadline, sent, true);
         }
 
-        if (natObs.empty()) return;
+        OSM_LOG_INFO("STUN: resolved=%d targets=%d replies=%zu interface=%u elapsed=%llums",
+                     static_cast<int>(resolved), nextSendSeq, natObs.size(), m_ProbeInterface,
+                     (NowMicros() - reqId) / 1000);
+        if (natObs.empty())
+        {
+            // A stale answer after a network change must not poison subsequent sessions.
+            std::lock_guard<std::mutex> lock(g_StunDnsCacheMutex);
+            for (const auto& target : stunTargets)
+            {
+                const auto cached = g_StunDnsCache.find(target.host);
+                if (target.sendSeq >= 0 && cached != g_StunDnsCache.end() &&
+                    cached->second.addr.s_addr == target.addr4.sin_addr.s_addr)
+                    g_StunDnsCache.erase(cached);
+            }
+            return;
+        }
+        m_StunKeepaliveAddr = responsiveServers.front();
+        m_HasStunKeepaliveAddr = true;
 
         natpunch::NatInfo prelim = natpunch::ClassifyNat(natObs);
         uint16_t extraBindPort = 0;
@@ -1253,9 +1374,10 @@ namespace osmium
                     hasProbeSrv = true;
                 }
             }
-            if (cntOnIp >= 2 && hasProbeSrv)
+            if (cntOnIp >= 2 && hasProbeSrv &&
+                natpunch::ExtraBindMayHelp(prelim, natObs, m_LocalPort4, m_HasPublicV6 && !m_BackgroundProbe))
             {
-                SOCKET extraSock = OpenExtraPunchSocket();
+                SOCKET extraSock = OpenExtraPunchSocket(m_ProbeInterface);
                 if (extraSock != INVALID_SOCKET)
                 {
                     sockaddr_in exLocal{};
@@ -1528,6 +1650,7 @@ namespace osmium
     {
         if (m_LanOnly || m_Sock4 == INVALID_SOCKET || !sessionToken) return false;
 
+        const uint64_t enteredAt = NowMillis();
         const int32_t attempt = ++m_PunchAttemptCount;
         memcpy(m_SessionToken, sessionToken, 16);
         m_LocalRole = localRole;
@@ -1729,22 +1852,32 @@ namespace osmium
             (hasRealLan && (m_LocalPublicIps.empty() || peerPublicIps.empty()));
 
 
-        if (attempt == 1)
+        // The signaling hint coordinates NAT mappings. Public IPv6 can start
+        // immediately while keeping the original IPv4 start time and budget.
+        const bool foregroundIPv6 = !m_BackgroundProbe && !likelySameLan && hasTier2 && m_HasPublicV6;
+        const int32_t syncDelayMs = attempt == 1 ? m_PunchDelayMs.exchange(0, std::memory_order_acq_rel) : 0;
+        const int32_t ipv4DelayMs = foregroundIPv6 ? syncDelayMs : 0;
+        if (foregroundIPv6)
         {
-            const int32_t syncDelayMs = m_PunchDelayMs.exchange(0, std::memory_order_acq_rel);
+            std::stable_partition(peerCandidates.begin(), peerCandidates.end(),
+                                  [](const auto& c) { return c.tier == 2; });
+        }
+        else
+        {
             if (syncDelayMs > 0)
             {
                 const uint64_t waitEnd = NowMillis() + static_cast<uint64_t>(syncDelayMs);
-                while (!m_Closed.load(std::memory_order_acquire))
+                while (!m_Closed.load(std::memory_order_acquire) && !m_ProbeCancelled.load())
                 {
                     const uint64_t cur = NowMillis();
                     if (cur >= waitEnd) break;
                     Sleep(static_cast<DWORD>((std::min<uint64_t>)(10ULL, waitEnd - cur)));
                 }
-                if (m_Closed.load(std::memory_order_acquire)) return false;
+                if (m_Closed.load(std::memory_order_acquire) || m_ProbeCancelled.load()) return false;
             }
         }
 
+        const auto v6Targets = natpunch::PlanIPv6Targets<sockaddr_in6>(peerCandidates, !m_BackgroundProbe);
         const uint64_t tStart = NowMillis();
         const uint16_t effectivePeerBase = peerNatPort != 0 ? peerNatPort : peerSrflxPort;
         const uint16_t effectivePeerAlt =
@@ -1765,7 +1898,9 @@ namespace osmium
                                       effectivePeerAlt, budgetProfile, peerPortPreserving);
         }
         const int sweepBudget = natpunch::SweepPortsForAttempt(plan, attempt);
-        if (!plan.IsDefault())
+        const bool hasPlanWork = natpunch::HasPunchPlanWork(plan, sweepBudget);
+        // Avoid building the IPv4 port list before the first direct probes.
+        auto prepareSweep = [&]()
         {
             if (plan.sweepPorts && sweepBudget > 0)
             {
@@ -1795,7 +1930,7 @@ namespace osmium
                     m_SweepHintPort2 = h2;
                 }
             }
-        }
+        };
 
         const bool localIsSym =
             (m_LocalNat.kind == natpunch::NatKind::SymEasy || m_LocalNat.kind == natpunch::NatKind::SymHard);
@@ -1835,17 +1970,19 @@ namespace osmium
         punchNomPkt[7] = natpunch::kPunchFlagNominate;
 
 
-        const uint64_t tStartNonLan = likelySameLan ? 220ULL : 0ULL;
+        const uint64_t tStartNonLan = likelySameLan ? 220ULL : static_cast<uint64_t>(ipv4DelayMs);
         const auto initialPeerPorts = natpunch::InitialPredictedPorts(peerNat, effectivePeerBase, peerNatDelta);
         const uint64_t predictionEnd = tStartNonLan + natpunch::PredictedPortProbes::kDurationMs;
-        int tStartPlan = likelySameLan ? 380 : ((hasTier2 && m_HasPublicV6) ? 100 : 0);
+        int tStartPlan = ipv4DelayMs + natpunch::PunchPlanDelayMs(plan, punchTimeoutMs, likelySameLan,
+            hasTier2 && m_HasPublicV6, attempt == 1 && !m_BackgroundProbe);
         if (!initialPeerPorts.empty() ||
             (plan.mode == natpunch::PunchMode::SymToCone_SymSide && m_LocalNat.kind == natpunch::NatKind::SymEasy))
         {
             tStartPlan = (std::max)(tStartPlan, static_cast<int>(predictionEnd));
         }
         const auto sweepStart = static_cast<uint64_t>(natpunch::SweepStartMs(plan));
-        punchTimeoutMs = natpunch::PunchTimeoutMs(plan, punchTimeoutMs, tStartPlan, sweepBudget);
+        punchTimeoutMs = ipv4DelayMs + natpunch::DirectAttemptMs(
+            plan, punchTimeoutMs, tStartPlan - ipv4DelayMs, attempt, foregroundIPv6);
         const uint64_t probeDeadline = tStart + static_cast<uint64_t>((std::max)(500, punchTimeoutMs));
         uint64_t deadline = probeDeadline;
 
@@ -1881,6 +2018,7 @@ namespace osmium
         int txFailCount = 0;
         int lastTxErr = 0;
         int lastRxErr = 0;
+        natpunch::IPv6PunchStats v6;
         std::vector<uint16_t> sweepBatch;
         std::vector<SOCKET> punchSocks;
         std::vector<WSAPOLLFD> pollFds;
@@ -1946,12 +2084,14 @@ namespace osmium
             if (lastBlastMs == 0 || now - lastBlastMs >= blastIntervalMs)
             {
                 lastBlastMs = now;
+                bool firstV6InBatch = true;
                 const size_t candidateCount = m_BackgroundProbe
                     ? (std::min<size_t>)(4, peerCandidates.size()) : peerCandidates.size();
                 for (size_t i = 0; i < candidateCount; ++i)
                 {
-                    const auto& cand = peerCandidates[(nextBackgroundCandidate + i) % peerCandidates.size()];
-                    if (cand.tier > 1 && elapsed < tStartNonLan) continue;
+                    const auto index = (nextBackgroundCandidate + i) % peerCandidates.size();
+                    const auto& cand = peerCandidates[index];
+                    if (elapsed < tStartNonLan && (foregroundIPv6 ? cand.tier != 2 : cand.tier > 1)) continue;
                     if (cand.tier == 2 && m_Sock6 == INVALID_SOCKET) continue;
                     if (predictingPorts && cand.tier == 3 && cand.type != "pub4" && cand.addr.ss_family == AF_INET &&
                         reinterpret_cast<const sockaddr_in*>(&cand.addr)->sin_addr.s_addr == peerPublicIp) continue;
@@ -1961,22 +2101,32 @@ namespace osmium
 
                     if (cand.addr.ss_family == AF_INET6)
                     {
-                        if (m_Sock6 != INVALID_SOCKET &&
-                            !RawSendTo(m_Sock6, cand.addr, cand.addrLen, punchPkt, sizeof(punchPkt)))
+                        const auto& target = v6Targets[index];
+                        if (target.alternate) continue;
+                        const bool cross = natpunch::CrossIPv6Pair(elapsed, foregroundIPv6,
+                            !m_ExtraV6Socks.empty(), v6.firstRxMs >= 0 || receivedAck, target, index);
+                        auto probe = [&](SOCKET sock, const CandidateEndpoint& destination)
                         {
-                            ++txFailCount;
-                            int err = m_LastTxErr.load(std::memory_order_relaxed);
-                            if (err != 0) lastTxErr = err;
-                        }
-
-
-                        for (const auto& bv : m_ExtraV6Socks)
-                        {
-                            if (bv.sock != INVALID_SOCKET)
+                            ++v6.probes;
+                            if (RawSendTo(sock, destination.addr, destination.addrLen, punchPkt, sizeof(punchPkt)))
                             {
-                                RawSendTo(bv.sock, cand.addr, cand.addrLen, punchPkt, sizeof(punchPkt));
+                                if (cross) ++v6.crossTx;
+                                v6.Sent(NowMillis() - tStart, firstV6InBatch);
+                                firstV6InBatch = false;
+                                return;
                             }
-                        }
+                            const int err = m_LastTxErr.load(std::memory_order_relaxed);
+                            ++v6.sendFailures;
+                            ++txFailCount;
+                            if (err != 0) v6.lastError = lastTxErr = err;
+                        };
+                        // Preserve exact-to-exact probes first, then pair the wildcard
+                        // sockets if advertised, with one send per source as before.
+                        for (const auto& bv : m_ExtraV6Socks)
+                            if (bv.sock != INVALID_SOCKET)
+                                probe(bv.sock, cross ? peerCandidates[target.wildcardIndex] : cand);
+                        if (m_Sock6 != INVALID_SOCKET)
+                            probe(m_Sock6, cross ? cand : peerCandidates[target.wildcardIndex]);
                     }
                     else if (m_Sock4 != INVALID_SOCKET)
                     {
@@ -2043,11 +2193,12 @@ namespace osmium
             }
 
 
-            if (!plan.IsDefault() && !receivedAck && elapsed >= static_cast<uint64_t>(tStartPlan))
+            if (hasPlanWork && !receivedAck && elapsed >= static_cast<uint64_t>(tStartPlan))
             {
                 const uint64_t planElapsed = elapsed - tStartPlan;
                 if (!planSocketsOpened)
                 {
+                    prepareSweep();
                     planSocketsOpened = true;
                     if (plan.useDeterministicLocalPorts)
                     {
@@ -2055,7 +2206,7 @@ namespace osmium
                         for (int i = 0; i < plan.extraSockets && static_cast<int>(m_ExtraSocks.size()) < plan.
                              extraSockets; ++i)
                         {
-                            SOCKET xs = OpenExtraPunchSocketOnPort(static_cast<uint16_t>(detBase + i));
+                            SOCKET xs = OpenExtraPunchSocket(m_ProbeInterface, static_cast<uint16_t>(detBase + i));
                             if (xs != INVALID_SOCKET) m_ExtraSocks.push_back(xs);
                         }
                     }
@@ -2063,7 +2214,7 @@ namespace osmium
                     {
                         while (static_cast<int>(m_ExtraSocks.size()) < plan.extraSockets)
                         {
-                            SOCKET xs = OpenExtraPunchSocket();
+                            SOCKET xs = OpenExtraPunchSocket(m_ProbeInterface);
                             if (xs == INVALID_SOCKET) break;
                             m_ExtraSocks.push_back(xs);
                         }
@@ -2300,12 +2451,13 @@ namespace osmium
             pollFds.push_back(WSAPOLLFD{m_Sock4, POLLRDNORM, 0});
             if (useIPv6)
             {
-                pollFds.push_back(WSAPOLLFD{m_Sock6, POLLRDNORM, 0});
                 for (const auto& bv : m_ExtraV6Socks)
                 {
                     if (bv.sock != INVALID_SOCKET) pollFds.push_back(WSAPOLLFD{bv.sock, POLLRDNORM, 0});
                 }
+                pollFds.push_back(WSAPOLLFD{m_Sock6, POLLRDNORM, 0});
             }
+            const size_t ipv6End = pollFds.size();
             for (SOCKET xs : m_ExtraSocks) pollFds.push_back(WSAPOLLFD{xs, POLLRDNORM, 0});
             int sel = WSAPoll(pollFds.data(), static_cast<ULONG>(pollFds.size()), 8);
             if (sel == SOCKET_ERROR)
@@ -2315,9 +2467,21 @@ namespace osmium
             }
             else if (sel > 0)
             {
-                for (const auto& pfd : pollFds)
+                for (size_t i = 0; i < pollFds.size(); ++i)
                 {
+                    const auto& pfd = pollFds[i];
                     SOCKET rs = pfd.fd;
+                    // Slot zero is the IPv4 main socket. WSAPoll can signal a
+                    // pending asynchronous error without marking the socket readable.
+                    if (i > 0 && i < ipv6End && (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)))
+                    {
+                        ++v6.pollErrorEvents;
+                        int error = 0;
+                        int errorLength = sizeof(error);
+                        if (getsockopt(rs, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &errorLength) != 0)
+                            error = WSAGetLastError();
+                        if (error != 0) lastRxErr = v6.lastPollError = error;
+                    }
                     if ((pfd.revents & POLLRDNORM) == 0) continue;
                     for (int drain = 0; drain < 32; ++drain)
                     {
@@ -2326,6 +2490,8 @@ namespace osmium
                         int fromLen = sizeof(from);
                         int n = recvfrom(rs, reinterpret_cast<char*>(buf), sizeof(buf), 0,
                                          reinterpret_cast<sockaddr*>(&from), &fromLen);
+                        if (n >= 0 && from.ss_family == AF_INET6 && v6.firstRawRxMs < 0)
+                            v6.ReceivedRaw(NowMillis() - tStart);
                         if (n <= 0)
                         {
                             if (n == SOCKET_ERROR)
@@ -2369,6 +2535,8 @@ namespace osmium
                             const bool hasNominate =
                                 (type == proto::WireMsgType::PunchAck) &&
                                 ((buf[7] & natpunch::kPunchFlagNominate) != 0);
+                            if (from.ss_family == AF_INET6)
+                                v6.Received(rxNow - tStart, type == proto::WireMsgType::PunchAck, hasNominate);
 
                             if (!isController && hasNominate)
                             {
@@ -2463,9 +2631,41 @@ namespace osmium
         }
 
         if (m_Closed.load(std::memory_order_acquire)) return false;
+        if (hasTier2 && !m_BackgroundProbe)
+        {
+            const auto peerAlternates = std::count_if(v6Targets.begin(), v6Targets.end(),
+                [](const auto& target) { return target.alternate; });
+            int sourceMatch = -1;
+            DWORD routeError = NO_ERROR;
+            if (foregroundIPv6 && v6.firstRawRxMs < 0 && !m_ProbeCancelled.load() &&
+                !peerCandidates.empty() && peerCandidates.front().addr.ss_family == AF_INET6)
+            {
+                SOCKADDR_INET destination{}, source{};
+                std::memcpy(&destination.Ipv6, &peerCandidates.front().addr, sizeof(sockaddr_in6));
+                MIB_IPFORWARD_ROW2 route{};
+                routeError = GetBestRoute2(nullptr, 0, nullptr, &destination, 0, &route, &source);
+                if (routeError == NO_ERROR && source.si_family == AF_INET6)
+                    sourceMatch = std::any_of(m_AdvertisedV6.begin(), m_AdvertisedV6.end(), [&](const auto& ip)
+                    {
+                        return std::memcmp(&source.Ipv6.sin6_addr, &ip, sizeof(ip)) == 0;
+                    }) ? 1 : 0;
+            }
+            OSM_LOG_INFO("IPv6 punch (attempt=%d probes=%d txFail=%d txErr=%d setupMs=%d syncHintMs=%d firstTxMs=%d firstRxMs=%d "
+                         "firstAckMs=%d firstNominationMs=%d ipv4PlanDelayMs=%d ipv4PlanStarted=%d "
+                         "firstRawRxMs=%d txBeforeRx=%d maxTxGapMs=%d lastTxBeforeRxMs=%d "
+                         "peerV6Alternates=%d v6PollErrors=%d v6PollErr=%d v6WildcardWon=%d "
+                         "v6CrossTx=%d v6RouteMatch=%d v6RouteErr=%lu)",
+                         attempt, v6.probes, v6.sendFailures, v6.lastError,
+                         static_cast<int>(tStart - enteredAt), syncDelayMs, v6.firstTxMs, v6.firstRxMs,
+                         v6.firstAckMs, v6.firstNominationMs, hasPlanWork ? tStartPlan : -1, planSocketsOpened ? 1 : 0,
+                         v6.firstRawRxMs, v6.txBeforeRx, v6.maxTxGapMs, v6.lastTxBeforeRxMs,
+                         static_cast<int>(peerAlternates), v6.pollErrorEvents, v6.lastPollError,
+                         peerNominated && bestSock == m_Sock6 ? 1 : 0, v6.crossTx, sourceMatch, routeError);
+        }
         if (!peerNominated || bestSock == INVALID_SOCKET || m_ProbeCancelled.load())
         {
             CloseExtraSockets();
+            if (m_ProbeCancelled.load()) return false;
             const std::string peerTypeSummary = SummarizeCandidateTypes(peerCandidates);
             const size_t sweepSockMul = (plan.mode == natpunch::PunchMode::SymToCone_ConeSide)
                                             ? 1U
@@ -2512,6 +2712,7 @@ namespace osmium
             if (m_Sock6 != INVALID_SOCKET) closesocket(m_Sock6);
             m_Sock6 = INVALID_SOCKET;
             m_Sock4 = bestSock;
+            m_ProbeInterfaceApplied = m_ProbeInterface != 0;
             int rcvBuf = 4 * 1024 * 1024;
             int sndBuf = 512 * 1024;
             setsockopt(bestSock, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&rcvBuf), sizeof(rcvBuf));
@@ -2534,6 +2735,9 @@ namespace osmium
             RawSendTo(bestSock, bestPeer, bestPeerLen, punchNomPkt, sizeof(punchNomPkt));
         }
 
+        // Nomination left the winning socket on the verified route. Keep that
+        // selection for both unconnected and connected media sends.
+        m_ProbeInterface = 0;
         {
             std::lock_guard<std::mutex> lock(m_PeerAddrMutex);
             m_PeerDirectAddr = bestPeer;
@@ -2748,6 +2952,24 @@ namespace osmium
                                     size_t len)
     {
         if (sock == INVALID_SOCKET || m_Closed.load() || addrLen <= 0) return false;
+        // The primary socket also probes LAN, loopback and mesh candidates. During
+        // negotiation only, restore system routing for those destinations without
+        // changing the bound port. Extra punch sockets are public IPv4 only.
+        if (m_ProbeInterface && !m_Connected.load(std::memory_order_acquire) &&
+            sock == m_Sock4 && target.ss_family == AF_INET)
+        {
+            const auto ip = ntohl(reinterpret_cast<const sockaddr_in*>(&target)->sin_addr.s_addr);
+            const bool physical = natpunch::ClassifyIPv4(ip) == natpunch::IPv4Class::Public;
+            if (physical != m_ProbeInterfaceApplied)
+            {
+                if (!SetOutboundInterface(sock, physical ? m_ProbeInterface : 0))
+                {
+                    m_LastTxErr.store(WSAGetLastError(), std::memory_order_relaxed);
+                    return false;
+                }
+                m_ProbeInterfaceApplied = physical;
+            }
+        }
         const char* ptr = reinterpret_cast<const char*>(data);
         int iLen = static_cast<int>(len);
         int sent = sendto(sock, ptr, iLen, 0, reinterpret_cast<const sockaddr*>(&target), addrLen);
@@ -4899,7 +5121,7 @@ namespace osmium
                     return;
                 }
 
-                auto probe = std::make_shared<OsmiumTransport>(m_EnableIPv6Direct);
+                auto probe = std::make_shared<OsmiumTransport>(m_EnableIPv6Direct, m_BypassLocalProxy);
                 probe->m_BackgroundProbe = true;
                 {
                     std::lock_guard<std::mutex> lock(m_UpgradeMutex);
@@ -5031,7 +5253,7 @@ namespace osmium
                                                 std::try_to_lock);
             if (!budget.owns_lock()) continue;
 
-            auto probe = std::make_shared<OsmiumTransport>(m_EnableIPv6Direct);
+            auto probe = std::make_shared<OsmiumTransport>(m_EnableIPv6Direct, m_BypassLocalProxy);
             probe->m_BackgroundProbe = true;
             {
                 std::lock_guard<std::mutex> lock(m_UpgradeMutex);

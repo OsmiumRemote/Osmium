@@ -75,6 +75,9 @@ namespace osmium::mobile
             int32_t& outTransportRoute,
             std::string& outActiveEndpoint);
 
+        // Read by the same worker immediately after the synchronous punch call.
+        const std::string& LastPunchTiming() const { return m_LastPunchTiming; }
+
         bool EnableRelay(
             const uint8_t sessionToken[16],
             const char* label);
@@ -251,10 +254,14 @@ namespace osmium::mobile
         sockaddr_in m_StunKeepaliveAddr{};
         bool m_HasStunKeepaliveAddr = false;
         int32_t m_PunchAttemptCount = 0;
+        std::string m_LastPunchTiming;
+        int m_StunMs = -1;
+        int m_StunReplies = 0;
         natpunch::NatInfo m_LocalNat;
         bool m_HasPublicV6 = false;
         std::vector<uint32_t> m_LocalLanIps;
         std::vector<uint32_t> m_LocalPublicIps;
+        std::vector<in6_addr> m_AdvertisedV6; // one address per public endpoint, including fallback ports
         std::vector<natpunch::IPv6OnLinkNetwork> m_IPv6OnLinkNetworks;
         std::vector<int> m_ExtraSocks; // symmetric-NAT punch sockets, kept across attempts
         std::vector<BoundV6Socket> m_ExtraV6Socks; // per-IPv6 explicit source-bound punch sockets

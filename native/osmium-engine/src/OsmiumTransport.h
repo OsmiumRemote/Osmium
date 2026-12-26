@@ -44,7 +44,7 @@ namespace osmium
     class OsmiumTransport
     {
     public:
-        explicit OsmiumTransport(bool enableIPv6Direct = false);
+        explicit OsmiumTransport(bool enableIPv6Direct = false, bool bypassLocalProxy = false);
         ~OsmiumTransport();
 
         OsmiumTransport(const OsmiumTransport&) = delete;
@@ -110,6 +110,7 @@ namespace osmium
             std::vector<uint8_t>& outPlaintext,
             int timeoutMs, OsmiumTransport* handoff = nullptr);
 
+        void CancelDirectProbe() { m_ProbeCancelled.store(true, std::memory_order_release); }
         void Close();
 
         bool IsConnected() const
@@ -250,9 +251,14 @@ namespace osmium
         uint16_t m_LocalPort4 = 0;
         uint16_t m_LocalPort6 = 0;
         const bool m_EnableIPv6Direct;
+        const bool m_BypassLocalProxy;
+        // Owned by the discovery/punch worker until it publishes the winning socket.
+        uint32_t m_ProbeInterface = 0;
+        bool m_ProbeInterfaceApplied = false;
         bool m_LanOnly = false;
         std::atomic<uint16_t> m_ActiveLocalPort{0};
         bool m_HasPublicV6 = false;
+        std::vector<in6_addr> m_AdvertisedV6;
         sockaddr_in m_StunKeepaliveAddr{};
         bool m_HasStunKeepaliveAddr = false;
         int32_t m_PunchAttemptCount = 0;

@@ -998,7 +998,7 @@ public sealed partial class P2PCoordinator : IDisposable
     {
         var candidates = new StringBuilder(4096);
         int created = NativeMethods.Osmium_CreateSessionTransport(stunHost, stunPort, interfaceOnly,
-            enableIPv6Direct, out IntPtr handle, candidates, candidates.Capacity);
+            enableIPv6Direct, LocalProxyPolicy.Bypass, out IntPtr handle, candidates, candidates.Capacity);
         return created != 0 && handle != IntPtr.Zero
             ? (handle, candidates.ToString())
             : (IntPtr.Zero, "[]");

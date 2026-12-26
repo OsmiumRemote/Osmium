@@ -177,6 +177,7 @@ OSMIUM_MOBILE_API int32_t OsmiumMobile_ConnectPeerP2P(
     char* outEndpoint,
     int32_t epCap);
 
+OSMIUM_MOBILE_API int32_t OsmiumMobile_ReadPunchTiming(void* transport, char* output, int32_t capacity);
 OSMIUM_MOBILE_API void OsmiumMobile_ConfigureMainlandP2p(void* transport, int32_t hint);
 OSMIUM_MOBILE_API int32_t OsmiumMobile_GetMainlandP2pFailure(void* transport);
 OSMIUM_MOBILE_API void OsmiumMobile_SetTransportPunchHint(

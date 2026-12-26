@@ -105,6 +105,10 @@ public sealed class CloudRelayTransport : IDisposable
 
     private static HttpsRelayChannel CreateSocket() => new();
 
+    internal static bool HasVideoEndpoint(RelayFallbackEventArgs route) =>
+        route.Channel == "video" && !route.Unavailable && route.RelayToken.Length == 64 &&
+        route.RelayToken.All(char.IsAsciiHexDigit) && RelayEndpoint(route, 2) != null;
+
     private static Uri? RelayEndpoint(RelayFallbackEventArgs route, int localRole)
     {
         bool audio = route.Channel == "audio";
