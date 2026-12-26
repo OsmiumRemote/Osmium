@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
+import 'package:osmium_network/feedback.dart';
 import 'package:osmium_network/https_channel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:osmium_network/lan_channel.dart';
@@ -83,6 +84,7 @@ class HostSessionController extends ChangeNotifier {
     this._platform,
     this._settings, {
     this._persistCode,
+    this.feedbackJournal,
     List<String> Function()? standaloneFileRoots,
     Future<(int, String)?> Function(String? stun, int port)? createTransport,
     Future<(int, String)?> Function()? createLocalTransport,
@@ -210,6 +212,7 @@ class HostSessionController extends ChangeNotifier {
   String? _error;
 
   final Future<void> Function(String)? _persistCode;
+  final FeedbackJournal? Function()? feedbackJournal;
   Future<void> _codeWrite = Future.value();
 
   void initializeTemporaryCode(String saved) {
@@ -1529,6 +1532,7 @@ class HostSessionController extends ChangeNotifier {
         if (!attempt.streaming && status == 1) {
           _markStreaming(attempt);
         }
+        attempt.feedback?.sample(_engine.getTransportRoute(attempt.transport));
         if (attempt.streaming &&
             clock.elapsedMilliseconds - lastConfirm >= 2000 &&
             clock.elapsedMilliseconds <= 15000) {
@@ -1554,6 +1558,7 @@ class HostSessionController extends ChangeNotifier {
         }
       }
     } finally {
+      attempt.feedback?.finish(interrupted: attempt.interrupted);
       final lockScreen =
           Platform.isMacOS &&
           attempt.streaming &&
@@ -1689,10 +1694,12 @@ class HostSessionController extends ChangeNotifier {
         },
       ));
       while (active() && _engine.hostStatus(handle) >= 0) {
+        attempt.feedback?.sample(1);
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
       if (active() && _engine.hostStatus(handle) == -3) attempt.interrupted = true;
     } finally {
+      attempt.feedback?.finish(interrupted: attempt.interrupted);
       setup.cancel();
       if (attempt.active) attempt.cancelled.complete();
       link.close();
@@ -1808,6 +1815,7 @@ class HostSessionController extends ChangeNotifier {
     final request = attempt.request;
     attempt.streaming = true;
     attempt.streamingSince = DateTime.now();
+    attempt.feedback = feedbackJournal?.call()?..mark(5);
     onDesktopStarted?.call(request);
     final aux = attempt.aux;
     if (Platform.isMacOS && aux != null && request.encrypted) {
@@ -2353,9 +2361,11 @@ class HostSessionController extends ChangeNotifier {
         if (status < 0) break;
         if (!rt.streaming && status == 1) {
           rt.streaming = true;
+          rt.feedback = feedbackJournal?.call()?..mark(5);
           rt.info = rt.info.copyWith(streaming: true);
           _changed();
         }
+        rt.feedback?.sample(_engine.getTransportRoute(rt.transport));
         if (rt.streaming &&
             clock.elapsedMilliseconds - lastConfirm >= 2000 &&
             clock.elapsedMilliseconds <= 15000) {
@@ -2383,6 +2393,7 @@ class HostSessionController extends ChangeNotifier {
         );
       }
     } finally {
+      rt.feedback?.finish();
       if (rt.active) {
         if (authenticated && rt.notifyPeerOnCleanup) {
           _signaling.sendSessionEnd(
@@ -2478,6 +2489,7 @@ class _ExtendedDisplayRuntime implements _ActiveSignal {
   final bool viewOnly;
   final int slotId;
   ExtendedDisplaySessionInfo info;
+  FeedbackJournal? feedback;
   final cancelled = Completer<void>();
   @override
   bool get active => !cancelled.isCompleted;
@@ -2517,6 +2529,7 @@ class _HostAttempt implements _ActiveSignal {
   final bool viewOnly;
   final cancelled = Completer<void>();
   final released = Completer<bool>();
+  FeedbackJournal? feedback;
   bool handshakeStarted = false;
   @override
   bool get active => !cancelled.isCompleted;

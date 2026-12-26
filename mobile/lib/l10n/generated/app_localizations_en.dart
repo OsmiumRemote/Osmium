@@ -10,6 +10,57 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get feedbackTitle => 'Feedback';
+
+  @override
+  String get feedbackNew => 'New report';
+
+  @override
+  String get feedbackMine => 'My reports';
+
+  @override
+  String get feedbackUpdate => 'Add to report';
+
+  @override
+  String get feedbackUpload => 'Upload and continue';
+
+  @override
+  String get feedbackLatest => 'Upload latest session';
+
+  @override
+  String get feedbackLocal => 'Local session logs (optional, up to 6)';
+
+  @override
+  String get feedbackHint => 'Only selected times, durations, roles, connection events and performance metrics are uploaded. Preview them on the website before attaching them to a new or existing report. Only you and administrators can view them.';
+
+  @override
+  String get feedbackLegacy => 'Older log, account unverified';
+
+  @override
+  String get feedbackHost => 'Host';
+
+  @override
+  String get feedbackController => 'Controller';
+
+  @override
+  String get feedbackEmpty => 'No local session logs yet. You can still submit a report.';
+
+  @override
+  String get feedbackManual => 'Sign in to Osmium in your browser. To attach local logs, sign in to the official service in the app first.';
+
+  @override
+  String get feedbackOpenFailed => 'Could not open feedback. Try again or sign in manually without logs.';
+
+  @override
+  String get feedbackWeb => 'Sign in manually';
+
+  @override
+  String get feedbackReadFailed => 'Couldn\'t read local logs. You can still submit feedback.';
+
+  @override
+  String get feedbackStartHint => 'Turn this on and reproduce the issue. Local logs will appear here when the session ends.';
+
+  @override
   String get touchRipples => 'Tap feedback';
 
   @override

@@ -62,6 +62,24 @@ import 'app_localizations_zh.dart';
 /// be consistent with the languages listed in the AppLocalizations.supportedLocales
 /// property.
 abstract class AppLocalizations {
+  String get feedbackTitle;
+  String get feedbackNew;
+  String get feedbackMine;
+  String get feedbackUpdate;
+  String get feedbackUpload;
+  String get feedbackLatest;
+  String get feedbackLocal;
+  String get feedbackHint;
+  String get feedbackLegacy;
+  String get feedbackHost;
+  String get feedbackController;
+  String get feedbackEmpty;
+  String get feedbackManual;
+  String get feedbackOpenFailed;
+  String get feedbackWeb;
+  String get feedbackReadFailed;
+  String get feedbackStartHint;
+
   AppLocalizations(String locale)
     : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 

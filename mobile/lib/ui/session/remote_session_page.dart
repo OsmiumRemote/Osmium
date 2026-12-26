@@ -96,6 +96,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
       extendedDisplay: widget.request.extendedDisplay,
     );
     _session = RemoteSessionController(
+      feedbackUserId: app.accountService.feedbackUserId,
       engine: ref.read(osmiumEngineProvider),
       platformBridge: ref.read(platformBridgeProvider),
       signaling: ref.read(signalingClientProvider),

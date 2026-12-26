@@ -23,6 +23,7 @@ import '../../services/session/remote_session_controller.dart';
 import '../../services/signaling/signaling_client.dart';
 import '../../state/app_controller.dart';
 import '../account/account_page.dart';
+import '../account/feedback_sheet.dart';
 import '../connect/connect_page.dart';
 import '../devices/peer_device_page.dart';
 import '../devices/local_device_page.dart';
@@ -1026,6 +1027,12 @@ class _SidebarFooter extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        SidebarTile(
+          icon: CupertinoIcons.bubble_left_bubble_right,
+          label: context.l10n.feedbackTitle,
+          selected: false,
+          onTap: () => showFeedbackSheet(context),
+        ),
         ListenableBuilder(
           listenable: messageCenter,
           builder: (context, _) => SidebarTile(

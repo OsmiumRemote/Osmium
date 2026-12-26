@@ -16,6 +16,7 @@ import 'package:osmium_mobile/ui/devices/lan_devices_page.dart';
 import 'package:osmium_mobile/ui/layouts/layout_exchange_page.dart';
 import 'package:osmium_mobile/ui/me/account_manage_page.dart';
 import 'package:osmium_mobile/ui/me/avatar_preview_page.dart';
+import 'package:osmium_mobile/ui/me/feedback_page.dart';
 import 'package:osmium_mobile/ui/me/settings_page.dart';
 import 'package:osmium_mobile/ui/shared/home_widgets.dart';
 import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
@@ -366,6 +367,12 @@ class _MeTabState extends ConsumerState<MeTab> {
                               )
                             : null,
                         onTap: _checkingUpdate ? null : _checkForUpdate,
+                      ),
+                      const MobileDivider(indent: 52),
+                      MobileListTile(
+                        icon: Icons.feedback_outlined,
+                        title: context.l10n.feedbackTitle,
+                        onTap: () => _push(const FeedbackPage()),
                       ),
                       const MobileDivider(indent: 52),
                       MobileListTile(

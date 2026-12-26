@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:osmium_legal/osmium_legal.dart';
 import 'package:osmium_message_center/osmium_message_center.dart';
 import 'package:osmium_network/apple_authorization.dart';
+import 'package:osmium_network/feedback.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:dio/io.dart';
 
 import '../../core/strings.dart';
@@ -78,6 +80,50 @@ class AccountService {
   bool get isLoggedIn => _session != null && _session!.isStokenValid;
   String get currentLtoken =>
       (_session != null && _session!.isLtokenValid) ? _session!.ltoken : '';
+
+  String? get feedbackUserId {
+    final user = _session;
+    if (!isLoggedIn || user == null || user.locked || user.userId.isEmpty ||
+        _apiBaseUrl != OsmiumConstants.defaultApiBaseUrl) {
+      return null;
+    }
+    return user.userId;
+  }
+
+  Future<String?> issueFeedbackTicket(String owner, List<FeedbackRecord> logs) async {
+    if (feedbackUserId != owner || logs.length > 6 ||
+        logs.any((item) => !item.belongsTo(owner))) {
+      return null;
+    }
+    final response = await _sendAuthed(
+      'POST',
+      '/api/account/feedback-ticket',
+      expectedUserId: owner,
+      body: {
+        'platform': _oauthPlatform,
+        'logs': logs.map((record) => record.toJson()).toList(),
+      },
+    );
+    if (response.statusCode != 200 || feedbackUserId != owner) return null;
+    final data = response.data;
+    if (data case {'ok': true, 'data': {'ticket': String ticket}}) return ticket;
+    return null;
+  }
+
+  static Future<Directory> _feedbackDirectory() async {
+    final root = await getApplicationSupportDirectory();
+    return Directory('${root.path}/session-logs');
+  }
+
+  FeedbackJournal? openFeedbackJournal({required bool host}) {
+    final user = feedbackUserId;
+    return user == null ? null : FeedbackJournal(user, _feedbackDirectory, host: host);
+  }
+
+  Future<List<FeedbackRecord>> feedbackRecords(String owner) async {
+    if (feedbackUserId != owner) return [];
+    return FeedbackRecord.load(await _feedbackDirectory(), owner);
+  }
 
   final _sessionController = StreamController<AccountSessionData?>.broadcast();
   Stream<AccountSessionData?> get sessionStream => _sessionController.stream;
@@ -929,6 +975,7 @@ class AccountService {
         data: body,
         options: Options(
           method: method,
+          followRedirects: path == '/api/account/feedback-ticket' ? false : null,
           headers: {...?extraHeaders, 'X-LToken': currentLtoken},
         ),
       );

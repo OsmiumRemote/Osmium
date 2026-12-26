@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
+import 'package:osmium_network/feedback.dart';
 import 'package:osmium_network/https_channel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:osmium_network/lan_channel.dart';
@@ -249,6 +250,7 @@ class RemoteSessionController extends ChangeNotifier {
     required this.signaling,
     required OsmiumSettings initialSettings,
     this._host,
+    this.feedbackJournal,
     RemoteSessionProfile? profile,
     this.onProfileChanged,
     this.solveCaptcha,
@@ -271,6 +273,8 @@ class RemoteSessionController extends ChangeNotifier {
   final PlatformBridge platformBridge;
   final SignalingClient signaling;
   final HostSessionController? _host;
+  final FeedbackJournal? Function()? feedbackJournal;
+  FeedbackJournal? _feedback;
   VoidCallback? _releaseControllerSession;
 
   final ConnectCaptchaSolver? solveCaptcha;
@@ -695,6 +699,7 @@ class RemoteSessionController extends ChangeNotifier {
     if (_disposed) return;
     if (next != SessionPhase.connectingRelay) _stopRelayCountdown();
     _phase = next;
+    if (next == SessionPhase.streaming) _feedback?.mark(5);
     _statusText = label;
     notifyListeners();
   }
@@ -742,6 +747,8 @@ class RemoteSessionController extends ChangeNotifier {
 
     if (_disposed || generation != _recovery.generation) return;
     final epoch = ++_connectEpoch;
+    _feedback?.finish();
+    _feedback = req.fileTransferOnly ? null : feedbackJournal?.call();
     _attemptNetwork = _recovery.revision;
     _recovery.watch(_networkChanged);
     var relayOnly = !req.fileTransferOnly && (_settings.relayOnly || _recovery.relayPinned);
@@ -2376,6 +2383,8 @@ class RemoteSessionController extends ChangeNotifier {
     _statsTimer = Timer.periodic(const Duration(milliseconds: 300), (_) {
       if (_sessionHandle == null || _disposed) return;
       final next = engine.getStats(_sessionHandle);
+      _feedback?.sample(next.transportRoute, loss: next.packetLossPercent,
+          rttMs: next.rttMs, fps: next.fps, bitrateKbps: next.bitrateKbps);
       if (next.sessionActive && _recovery.needsRestart(
           _sessionHandle, next.transportRoute, _hasReceivedFirstFrame,
           switching: _relaySwitchPending)) {
@@ -2632,6 +2641,7 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   void _onFirstFrameRendered() {
+    if (!_hasReceivedFirstFrame) _feedback?.mark(19);
     _hasReceivedFirstFrame = true;
     _restoreAfterReconnect();
     if (_hostStatus.lockPinSupported) _pinAutofill?.update(_hostStatus);
@@ -2770,6 +2780,7 @@ class RemoteSessionController extends ChangeNotifier {
       if (!_disposed && reconnecting) notifyListeners();
     });
     _sendSessionEnd('NETWORK_PATH_LOST', failed: true);
+    _feedback?.mark(9);
     final release = _cleanupNative(notifySignaling: false);
     _hasReceivedFirstFrame = false;
     _stats = const SessionStatsSnapshot();
@@ -2815,6 +2826,7 @@ class RemoteSessionController extends ChangeNotifier {
     } else {
       _sendSessionEnd(reason, failed: true);
     }
+    _feedback?.mark(reason == 'Client connection timed out' ? 7 : 8);
     unawaited(_cleanupNative(notifySignaling: false));
     _clearControllerSession();
     final display = _formatRemoteEndReason(reason);
@@ -2828,6 +2840,7 @@ class RemoteSessionController extends ChangeNotifier {
     if (_disposed || _cancelling) return;
     if (transient && _request != null && _retryNetwork()) return;
     _recovery.reset();
+    _feedback?.mark(18);
     _sendSessionEnd(message, failed: true);
     unawaited(_cleanupNative(notifySignaling: false));
     _clearControllerSession();
@@ -3493,6 +3506,8 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   Future<void> _cleanupNative({required bool notifySignaling}) {
+    _feedback?.finish();
+    _feedback = null;
     _stopRelayCountdown();
     if (notifySignaling) _sendSessionEnd('CLIENT_CLOSED', failed: false);
     return _cleanupFuture ??= _releaseNative().whenComplete(() {

@@ -8,6 +8,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
+import 'package:osmium_network/feedback.dart';
 import 'package:osmium_network/https_channel.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -311,6 +312,7 @@ class RemoteSessionController extends ChangeNotifier {
     this.recoveryToken,
     this.onDesktopWallpaperReceived,
     this.onDisconnectRequested,
+    this.feedbackUserId,
     this.lockPinStore,
     this.isSessionForeground,
     OsmiumEngine Function()? isolateEngineFactory,
@@ -378,6 +380,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   SessionPhase _phase = SessionPhase.idle;
   SessionPhase get phase => _phase;
+  final String? feedbackUserId;
   SessionDebugLog? _sessionDebugLog;
 
   String _statusText = '';
@@ -850,6 +853,7 @@ class RemoteSessionController extends ChangeNotifier {
       _sessionDebugLog = SessionDebugLog()
         ..record('session_started', {
           'schema': 1,
+          'feedbackOwner': feedbackUserId == null ? null : feedbackOwner(feedbackUserId!),
           'platform': Platform.operatingSystem,
           'connectionMode': connectionMode.name,
           'automaticRelayFallback': _settings.automaticRelayFallback,

@@ -143,6 +143,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
     _session =
         (widget.controller ??
               RemoteSessionController(
+                feedbackJournal: () => account.openFeedbackJournal(host: false),
                 engine: ref.read(osmiumEngineProvider),
                 platformBridge: ref.read(platformBridgeProvider),
                 signaling: window?.signaling ?? app!.signaling,

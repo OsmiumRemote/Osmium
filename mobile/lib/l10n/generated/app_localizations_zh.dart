@@ -10,6 +10,57 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get feedbackTitle => '问题反馈';
+
+  @override
+  String get feedbackNew => '填写反馈';
+
+  @override
+  String get feedbackMine => '我的反馈';
+
+  @override
+  String get feedbackUpdate => '补充原帖';
+
+  @override
+  String get feedbackUpload => '上传并继续';
+
+  @override
+  String get feedbackLatest => '一键上传最近一次日志';
+
+  @override
+  String get feedbackLocal => '本地远控日志（可选，最多6条）';
+
+  @override
+  String get feedbackHint => '只上传选中记录的时间、时长、角色、连接事件和性能指标。日志仅你和管理员可见，可在网页预览后附到新帖或原帖。';
+
+  @override
+  String get feedbackLegacy => '早期日志，账户未核实';
+
+  @override
+  String get feedbackHost => '被控端';
+
+  @override
+  String get feedbackController => '主控端';
+
+  @override
+  String get feedbackEmpty => '本机还没有可用的远控日志，可直接填写反馈。';
+
+  @override
+  String get feedbackManual => '可在浏览器登录Osmium账户。若要附上本地日志，请先在客户端登录官方服务。';
+
+  @override
+  String get feedbackOpenFailed => '无法打开反馈页面，请重试。也可以手动登录，不附带日志。';
+
+  @override
+  String get feedbackWeb => '手动登录';
+
+  @override
+  String get feedbackReadFailed => '无法读取本地日志。你仍可以直接填写反馈。';
+
+  @override
+  String get feedbackStartHint => '开启后复现一次问题，结束远控后即可在这里选择本地日志。';
+
+  @override
   String get touchRipples => '点击波纹';
 
   @override

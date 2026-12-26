@@ -199,6 +199,7 @@ class AppController extends ChangeNotifier {
     engine,
     platformBridge,
     () => _settings,
+    feedbackJournal: () => accountService.openFeedbackJournal(host: true),
     persistCode: (code) async {
       await secureStorage.saveTemporaryCode(code);
       if (!unattendedMode.isLoginWindow) {
