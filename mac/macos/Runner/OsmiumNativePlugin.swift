@@ -310,6 +310,7 @@ private final class QuickLaunchApplication {
 }
 
 final class OsmiumNativePlugin: NSObject, FlutterPlugin {
+  private let appleLogin = OsmiumAppleLogin()
   private var quickLaunch: QuickLaunchApplication?
   private let registry: FlutterTextureRegistry
   private weak var window: NSWindow?
@@ -384,6 +385,10 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
     let args = call.arguments as? [String: Any] ?? [:]
     let enabled = args["enabled"] as? Bool ?? false
     switch call.method {
+    case "appleLoginAvailable":
+      result(OsmiumAppleLogin.isAvailable)
+    case "appleLogin":
+      appleLogin.start(args, window: window ?? NSApp.keyWindow, result: result)
     case "createSurface":
       video?.close()
       video = VideoTexture(registry: registry)

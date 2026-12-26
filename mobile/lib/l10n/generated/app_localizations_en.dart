@@ -2218,6 +2218,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get googleAccount => 'Google account';
 
   @override
+  String get appleAccount => 'Apple account';
+
+  @override
+  String get appleSignIn => 'Sign in with Apple';
+
+  @override
   String get microsoftAccount => 'Microsoft account';
 
   @override

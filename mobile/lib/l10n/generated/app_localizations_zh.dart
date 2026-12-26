@@ -2142,6 +2142,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get googleAccount => 'Google账号';
 
   @override
+  String get appleAccount => 'Apple账号';
+
+  @override
+  String get appleSignIn => '通过Apple登录';
+
+  @override
   String get microsoftAccount => 'Microsoft账号';
 
   @override

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:osmium_network/apple_authorization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -182,6 +183,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         return 'GitHub';
       case 'microsoft':
         return 'Microsoft';
+      case 'apple':
+        return 'Apple';
       case 'qq':
         return 'QQ';
       case 'wechat':
@@ -239,7 +242,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       identity: app.identity,
     );
     if (!mounted) return;
-    if (!res.ok || res.data == null || res.data!.authorizeUrl.isEmpty) {
+    if (!res.ok || res.data == null ||
+        (!res.data!.usesNativeApple && res.data!.authorizeUrl.isEmpty)) {
       setState(() {
         _oauthBusy = false;
         _error = res.message.isNotEmpty ? res.message : context.l10n.couldnTStartTheSignInPleaseTryAgain;
@@ -250,6 +254,32 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final session = res.data!;
     _stopOAuthPolling(cancelRemote: false);
     _oauthSession = session;
+
+    if (session.usesNativeApple) {
+      final outcome = await accountSvc.authorizeNativeApple(
+        session,
+        stillActive: () => mounted && _oauthSession == session,
+      );
+      if (!mounted || _oauthSession != session) return;
+      if (outcome != AppleAuthorizationResult.submitted) {
+        _stopOAuthPolling(cancelRemote: true);
+        setState(() {
+          _oauthBusy = false;
+          if (outcome == AppleAuthorizationResult.failed) {
+            _error = context.l10n.signInAuthorizationWasnTCompletedPleaseTryAgain;
+          }
+        });
+        return;
+      }
+      await _pollOAuthOnce();
+      if (!mounted || _oauthSession != session) return;
+      _stopOAuthPolling(cancelRemote: true);
+      setState(() {
+        _oauthBusy = false;
+        _error = context.l10n.signInAuthorizationWasnTCompletedPleaseTryAgain;
+      });
+      return;
+    }
 
     final bridge = ref.read(platformBridgeProvider);
     final opened = await bridge.openExternalUrl(session.authorizeUrl);
@@ -917,6 +947,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       );
     }
 
+    if (_oauthProviders.apple) {
+      addCircle(
+        provider: 'apple',
+        tooltip: context.l10n.appleSignIn,
+        bg: isDark ? Colors.white : Colors.black,
+        icon: Icon(Icons.apple, size: 28, color: isDark ? Colors.black : Colors.white),
+      );
+    }
     if (_oauthProviders.wechat) {
       addCircle(
         provider: 'wechat',

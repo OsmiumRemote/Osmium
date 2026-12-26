@@ -1430,6 +1430,9 @@ public sealed class OAuthProvidersData
     [JsonPropertyName("github")]
     public bool GitHub { get; set; }
 
+    [JsonPropertyName("apple")]
+    public bool Apple { get; set; }
+
     [JsonPropertyName("microsoft")]
     public bool Microsoft { get; set; }
 

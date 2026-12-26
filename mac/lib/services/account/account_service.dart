@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:osmium_legal/osmium_legal.dart';
 import 'package:osmium_message_center/osmium_message_center.dart';
+import 'package:osmium_network/apple_authorization.dart';
 import 'package:dio/io.dart';
 
 import '../../core/strings.dart';
@@ -485,9 +486,10 @@ class AccountService {
 
   Future<AccountApiResult<OAuthProvidersData>> fetchOAuthProviders() async {
     try {
+      final nativeApple = await AppleAuthorization.available();
       final resp = await _dio.get<dynamic>(
         '/api/auth/oauth/providers',
-        queryParameters: {'platform': _oauthPlatform},
+        queryParameters: {'platform': _oauthPlatform, if (nativeApple) 'apple_native': '1'},
       );
       final parsed = _parseEnvelope<OAuthProvidersData>(
         resp,
@@ -520,10 +522,12 @@ class AccountService {
     required DeviceIdentity identity,
   }) async {
     try {
+      final nativeApple = provider == 'apple' && await AppleAuthorization.available();
       final resp = await _dio.post<dynamic>(
         '/api/auth/oauth/start',
         data: {
           'provider': provider.trim().toLowerCase(),
+          if (nativeApple) 'apple_native': true,
           'platform': _oauthPlatform,
           'device_id': identity.deviceId,
           'device_name': identity.deviceName,
@@ -555,6 +559,32 @@ class AccountService {
         message: appStrings.networkException(e),
       );
     }
+  }
+
+  Future<AppleAuthorizationResult> authorizeNativeApple(
+    OAuthStartData session, {
+    required bool Function() stillActive,
+  }) {
+    if (!session.usesNativeApple) {
+      return Future.value(AppleAuthorizationResult.failed);
+    }
+    return AppleAuthorization.authorize(
+      state: session.state,
+      nonce: session.appleNonce,
+      submit: (grant) async {
+        if (!stillActive()) return false;
+        final response = await _dio.post<dynamic>(
+          '/api/auth/oauth/apple/native',
+          data: grant,
+          options: Options(
+            followRedirects: false,
+            headers: {'X-OAuth-Secret': session.pollSecret},
+          ),
+        );
+        final body = response.data;
+        return response.statusCode == 200 && body is Map && body['ok'] == true;
+      },
+    );
   }
 
   Future<AccountApiResult<OAuthStatusData>> pollOAuthStatus({
@@ -636,9 +666,11 @@ class AccountService {
       );
     }
     try {
+      final nativeApple = await AppleAuthorization.available();
+      final nativeFlag = nativeApple ? 1 : 0;
       final resp = await _sendAuthed(
         'GET',
-        '/api/account/oauth/bindings?platform=$_oauthPlatform',
+        '/api/account/oauth/bindings?platform=$_oauthPlatform&apple_native=$nativeFlag',
       );
       final parsed = _parseEnvelope<OAuthBindingsData>(
         resp,
@@ -677,11 +709,13 @@ class AccountService {
       );
     }
     try {
+      final nativeApple = provider == 'apple' && await AppleAuthorization.available();
       final resp = await _sendAuthed(
         'POST',
         '/api/account/oauth/bind/start',
         body: {
           'provider': provider.trim().toLowerCase(),
+          if (nativeApple) 'apple_native': true,
           'platform': _oauthPlatform,
         },
       );

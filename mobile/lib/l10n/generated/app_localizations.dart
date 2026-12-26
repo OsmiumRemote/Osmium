@@ -4186,6 +4186,10 @@ abstract class AppLocalizations {
 
   String get microsoftAccount;
 
+  String get appleAccount;
+
+  String get appleSignIn;
+
   /// No description provided for @qqAccount.
   ///
   /// In en, this message translates to:

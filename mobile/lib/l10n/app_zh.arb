@@ -689,6 +689,8 @@
   "tapToRetry": "点击重试",
   "loading": "加载中…",
   "googleAccount": "Google账号",
+  "appleAccount": "Apple账号",
+  "appleSignIn": "通过Apple登录",
   "microsoftAccount": "Microsoft账号",
   "githubAccount": "GitHub账号",
   "qqAccount": "QQ账号",

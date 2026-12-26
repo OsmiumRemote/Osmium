@@ -343,6 +343,22 @@
                                                    VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
+                                <Button x:Name="BtnOAuthApple"
+                                        Grid.Column="2"
+                                        HorizontalAlignment="Stretch"
+                                        Height="40"
+                                        CornerRadius="6"
+                                        Click="BtnOAuthApple_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Viewbox Width="18" Height="18" VerticalAlignment="Center">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Fill="{ThemeResource TextFillColorPrimaryBrush}" Data="M17 0C17 2.7 14.8 5 12 5.1C11.7 2.6 14.5 0.1 17 0Z M21.6 17.6C21.1 19.6 18.8 24 16.5 24C15.2 24 14.2 23.2 12.6 23.2C11 23.2 9.7 24 8.6 24C6 24 2.5 18.6 2.5 12.8C2.5 8.6 5.3 5.6 8.6 5.6C10 5.6 11.6 6.5 12.6 6.5C13.6 6.5 15.2 5.4 17 5.5C18.8 5.6 20.4 6.3 21.4 7.9C17.4 10.1 17.7 15.7 21.6 17.6Z" />
+                                            </Canvas>
+                                        </Viewbox>
+                                        <TextBlock x:Name="OAuthAppleBtnText" FontSize="13" FontWeight="Medium"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button x:Name="BtnOAuthMicrosoft"
                                         Grid.Column="2"
                                         HorizontalAlignment="Stretch"
@@ -1120,6 +1136,38 @@
                                             MinWidth="72"
                                             VerticalAlignment="Center"
                                             Click="BtnBindGitHub_Click" />
+                                </Grid>
+
+                                <Border x:Name="DividerBindApple"
+                                        Style="{StaticResource OsmiumHorizontalDividerStyle}"
+                                        Visibility="Collapsed" />
+
+                                <Grid x:Name="RowBindApple"
+                                      Padding="18,12"
+                                      ColumnSpacing="14"
+                                      Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Viewbox Grid.Column="0" Width="20" Height="20" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Fill="{ThemeResource TextFillColorPrimaryBrush}" Data="M17 0C17 2.7 14.8 5 12 5.1C11.7 2.6 14.5 0.1 17 0Z M21.6 17.6C21.1 19.6 18.8 24 16.5 24C15.2 24 14.2 23.2 12.6 23.2C11 23.2 9.7 24 8.6 24C6 24 2.5 18.6 2.5 12.8C2.5 8.6 5.3 5.6 8.6 5.6C10 5.6 11.6 6.5 12.6 6.5C13.6 6.5 15.2 5.4 17 5.5C18.8 5.6 20.4 6.3 21.4 7.9C17.4 10.1 17.7 15.7 21.6 17.6Z" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock x:Name="BindAppleTitleText" FontSize="14" FontWeight="Medium" />
+                                        <TextBlock x:Name="BindAppleStatusText"
+                                                   FontSize="12"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Button x:Name="BtnBindApple"
+                                            Grid.Column="2"
+                                            CornerRadius="6"
+                                            MinWidth="72"
+                                            VerticalAlignment="Center"
+                                            Click="BtnBindApple_Click" />
                                 </Grid>
 
                                 <Border x:Name="DividerBindMicrosoft"

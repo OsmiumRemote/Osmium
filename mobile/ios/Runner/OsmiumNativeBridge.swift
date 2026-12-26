@@ -7,6 +7,7 @@ import UserNotifications
 
 
 final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLifeCycleDelegate {
+  private let appleLogin = OsmiumAppleLogin()
   private let registry: FlutterTextureRegistry
   private let inputEvents = OsmiumInputEvents()
   private var video: OsmiumVideoTexture?
@@ -83,6 +84,11 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
   private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any]
     switch call.method {
+    case "appleLoginAvailable":
+      result(OsmiumAppleLogin.isAvailable)
+    case "appleLogin":
+      let window = inputEvents.bridge.scene?.windows.first(where: \.isKeyWindow)
+      appleLogin.start(args, window: window, result: result)
     case "clipboardSourceConnected":
       if deferredClear == (args?["sourceUuid"] as? FlutterStandardTypedData)?.data { deferredClear = nil }
       result(nil)

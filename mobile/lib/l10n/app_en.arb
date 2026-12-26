@@ -691,6 +691,8 @@
   "tapToRetry": "Tap to retry",
   "loading": "Loading…",
   "googleAccount": "Google account",
+  "appleAccount": "Apple account",
+  "appleSignIn": "Sign in with Apple",
   "microsoftAccount": "Microsoft account",
   "githubAccount": "GitHub account",
   "qqAccount": "QQ account",

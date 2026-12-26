@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:osmium_network/apple_authorization.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:osmium_message_center/osmium_message_center.dart';
@@ -497,7 +498,16 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     final service = app.accountService;
     var completed = false;
     try {
-      if (!await bridge.openExternalUrl(data.authorizeUrl)) {
+      if (data.usesNativeApple) {
+        final result = await service.authorizeNativeApple(
+          data,
+          stillActive: () => mounted && service.isLoggedIn,
+        );
+        if (!mounted || result == AppleAuthorizationResult.cancelled) return;
+        if (result != AppleAuthorizationResult.submitted) {
+          throw FormatException(appStrings.linkingIncomplete);
+        }
+      } else if (!await bridge.openExternalUrl(data.authorizeUrl)) {
         throw FormatException(appStrings.couldNotOpenBrowser);
       }
       final deadline = DateTime.now().add(
@@ -1033,6 +1043,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             ('google', 'Google'),
             ('github', 'GitHub'),
             ('microsoft', 'Microsoft'),
+            ('apple', 'Apple'),
             ('qq', 'QQ'),
             ('wechat', context.l10n.wechatLabel),
           ])
@@ -1285,6 +1296,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
       'oauth_google' => ' - Google',
       'oauth_github' => ' - GitHub',
       'oauth_microsoft' => ' - Microsoft',
+      'oauth_apple' => ' - Apple',
       'oauth_qq' => ' - QQ',
       'oauth_wechat' => context.l10n.wechat,
       _ => '',

@@ -27,6 +27,7 @@ public sealed partial class AccountPage : Page
         {
             "google" => providers.Google,
             "github" => providers.GitHub,
+            "apple" => providers.Apple,
             "microsoft" => providers.Microsoft,
             "qq" => providers.Qq,
             "wechat" => providers.Wechat,
@@ -95,6 +96,7 @@ public sealed partial class AccountPage : Page
         foreach (var (button, provider) in new[]
                  {
                      (BtnOAuthGoogle, "google"), (BtnOAuthGitHub, "github"),
+                     (BtnOAuthApple, "apple"),
                      (BtnOAuthMicrosoft, "microsoft"),
                      (BtnOAuthQq, "qq"), (BtnOAuthWechat, "wechat")
                  })
@@ -138,6 +140,9 @@ public sealed partial class AccountPage : Page
     private void BtnOAuthGitHub_Click(object sender, RoutedEventArgs e)
         => _ = StartOAuthLoginFlowAsync("github");
 
+    private void BtnOAuthApple_Click(object sender, RoutedEventArgs e)
+        => _ = StartOAuthLoginFlowAsync("apple");
+
     private void BtnOAuthMicrosoft_Click(object sender, RoutedEventArgs e)
         => _ = StartOAuthLoginFlowAsync("microsoft");
 
@@ -165,6 +170,7 @@ public sealed partial class AccountPage : Page
     {
         "google" => LocalizationService.GetString("Acc_OAuthGoogleBtn"),
         "github" => LocalizationService.GetString("Acc_OAuthGitHubBtn"),
+        "apple" => LocalizationService.GetString("Acc_OAuthAppleBtn"),
         "microsoft" => LocalizationService.GetString("Acc_OAuthMicrosoftBtn"),
         "qq" => LocalizationService.GetString("Acc_OAuthQqBtn"),
         "wechat" => LocalizationService.GetString("Acc_OAuthWechatBtn"),
@@ -473,6 +479,8 @@ public sealed partial class AccountPage : Page
             RowBindGoogle.Visibility = Visibility.Collapsed;
             DividerBindGitHub.Visibility = Visibility.Collapsed;
             RowBindGitHub.Visibility = Visibility.Collapsed;
+            DividerBindApple.Visibility = Visibility.Collapsed;
+            RowBindApple.Visibility = Visibility.Collapsed;
             DividerBindMicrosoft.Visibility = Visibility.Collapsed;
             RowBindMicrosoft.Visibility = Visibility.Collapsed;
             DividerBindQq.Visibility = Visibility.Collapsed;
@@ -514,6 +522,8 @@ public sealed partial class AccountPage : Page
             "Acc_OAuthGoogleBtn", avail.Google, bound.Google);
         UpdateRow(RowBindGitHub, DividerBindGitHub, BindGitHubTitleText, BindGitHubStatusText, BtnBindGitHub,
             "Acc_OAuthGitHubBtn", avail.GitHub, bound.GitHub);
+        UpdateRow(RowBindApple, DividerBindApple, BindAppleTitleText, BindAppleStatusText, BtnBindApple,
+            "Acc_OAuthAppleBtn", avail.Apple, bound.Apple);
         UpdateRow(RowBindMicrosoft, DividerBindMicrosoft, BindMicrosoftTitleText, BindMicrosoftStatusText, BtnBindMicrosoft,
             "Acc_OAuthMicrosoftBtn", avail.Microsoft, bound.Microsoft);
         UpdateRow(RowBindQq, DividerBindQq, BindQqTitleText, BindQqStatusText, BtnBindQq,
@@ -529,6 +539,9 @@ public sealed partial class AccountPage : Page
     private void BtnBindGitHub_Click(object sender, RoutedEventArgs e)
         => _ = HandleOAuthBindingActionAsync("github");
 
+    private void BtnBindApple_Click(object sender, RoutedEventArgs e)
+        => _ = HandleOAuthBindingActionAsync("apple");
+
     private void BtnBindMicrosoft_Click(object sender, RoutedEventArgs e)
         => _ = HandleOAuthBindingActionAsync("microsoft");
 
@@ -542,6 +555,7 @@ public sealed partial class AccountPage : Page
     {
         "google" => _oauthBindings.Bound.Google,
         "github" => _oauthBindings.Bound.GitHub,
+        "apple" => _oauthBindings.Bound.Apple,
         "microsoft" => _oauthBindings.Bound.Microsoft,
         "qq" => _oauthBindings.Bound.Qq,
         "wechat" => _oauthBindings.Bound.Wechat,

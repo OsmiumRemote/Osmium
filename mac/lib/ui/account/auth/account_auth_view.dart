@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:osmium_network/apple_authorization.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:osmium_legal/osmium_legal.dart';
@@ -426,7 +427,16 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
     }
     setState(() => _oauth = oauth);
     try {
-      if (!await bridge.openExternalUrl(oauth.authorizeUrl)) {
+      if (oauth.usesNativeApple) {
+        final result = await _service.authorizeNativeApple(
+          oauth,
+          stillActive: () => mounted && _oauth == oauth,
+        );
+        if (!mounted || result == AppleAuthorizationResult.cancelled) return;
+        if (result != AppleAuthorizationResult.submitted) {
+          throw FormatException(appStrings.authorizationWasnTCompletedPleaseTryAgain);
+        }
+      } else if (!await bridge.openExternalUrl(oauth.authorizeUrl)) {
         throw FormatException(appStrings.couldNotOpenBrowser);
       }
       final until = DateTime.now().add(
@@ -548,6 +558,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
           if (p?.google == true) ('google', 'Google'),
           if (p?.github == true) ('github', 'GitHub'),
           if (p?.microsoft == true) ('microsoft', 'Microsoft'),
+          if (p?.apple == true) ('apple', 'Apple'),
           if (p?.qq == true) ('qq', 'QQ'),
           if (p?.wechat == true) ('wechat', context.l10n.wechatLabel),
         ];
@@ -637,7 +648,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                   ],
                 ),
               ),
-            if (_oauth != null)
+            if (_oauth != null && !_oauth!.usesNativeApple)
               AccountRow(
                 leading: const ProgressCircle(radius: 8),
                 title: context.l10n.waitingForBrowserAuthorization,
