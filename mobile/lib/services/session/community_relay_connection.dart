@@ -236,8 +236,12 @@ Future<HttpsChannel> openRelaySocket(
   }
 }
 
+bool hasRelayAdmission(RelayFallbackEvent? route, String ticket) =>
+    route != null && !route.unavailable && route.routeId.trim().isNotEmpty &&
+    RegExp(r'^[0-9a-f]{64}$').hasMatch(ticket);
+
 Map<String, dynamic> relayAdmissionHeaders(RelayFallbackEvent? route, String ticket) {
-  if (route == null || route.routeId.isEmpty || !RegExp(r'^[0-9a-f]{64}$').hasMatch(ticket)) {
+  if (!hasRelayAdmission(route, ticket)) {
     throw const FormatException('Invalid relay allocation');
   }
   return {'Authorization': 'Bearer $ticket'};

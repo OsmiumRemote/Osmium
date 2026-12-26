@@ -37,6 +37,7 @@ import 'package:osmium_network/session_recovery.dart';
 import 'package:osmium_mobile/services/signaling/signaling_client.dart';
 import 'package:osmium_mobile/services/session/aux_channel.dart';
 import 'package:osmium_mobile/services/session/community_relay_connection.dart';
+import 'package:osmium_mobile/services/session/direct_retry.dart';
 import 'package:osmium_mobile/services/session/lock_pin.dart';
 import 'package:osmium_mobile/services/session/port_mapping_client.dart';
 import 'package:osmium_mobile/services/storage/session_debug_log.dart';
@@ -198,21 +199,50 @@ Future<T> _defaultEngineOpRunner<T>(FutureOr<T> Function() op) =>
   return (created.handle.address, created.candidatesJson);
 };
 
-(bool, int, String) Function() _connectPeerOp(
+({bool connected, int route, String endpoint, Map<String, Object>? timing}) Function() _connectPeerOp(
   OsmiumEngine Function() engineFactory,
   int transportAddr,
   Uint8List sessionToken,
   String peerCandidatesJson,
   int timeoutMs,
-) => () {
-  final res = engineFactory().connectPeerP2P(
-    transport: Pointer<Void>.fromAddress(transportAddr),
+  Stopwatch? dispatchClock, {
+  bool inspectTimeout = false,
+}) => () {
+  // The VM copies the running stopwatch's monotonic start tick into this
+  // isolate. Keep the log, controller and subscriptions on the UI isolate.
+  final startedUs = dispatchClock?.elapsedMicroseconds ?? 0;
+  final engine = engineFactory();
+  final loadedUs = dispatchClock?.elapsedMicroseconds ?? 0;
+  final transport = Pointer<Void>.fromAddress(transportAddr);
+  final res = engine.connectPeerP2P(
+    transport: transport,
     sessionToken16: sessionToken,
     peerCandidatesJson: peerCandidatesJson,
     timeoutMs: timeoutMs,
   );
-  return (res.success, res.route, res.endpoint);
+  Map<String, Object>? timing;
+  if (dispatchClock != null || (inspectTimeout && !res.success)) {
+    final finishedUs = dispatchClock?.elapsedMicroseconds;
+    // Read before _runTransportOp releases the transport, even on timeout.
+    // A missing diagnostic on an older engine must not fail a connection.
+    Map<String, int> native = const {};
+    try {
+      native = engine.readPunchTiming(transport);
+    } catch (_) {}
+    timing = {
+      if (finishedUs != null) ...{
+        'dispatchToIsolateUs': startedUs,
+        'engineLoadUs': loadedUs - startedUs,
+        'ffiUs': finishedUs - loadedUs,
+      },
+      if (native.isNotEmpty) 'native': native,
+    };
+  }
+  return (connected: res.success, route: res.route, endpoint: res.endpoint, timing: timing);
 };
+
+@visibleForTesting
+const connectPeerOpForTesting = _connectPeerOp;
 
 (int, String) Function() _authenticateOp(
   OsmiumEngine Function() engineFactory,
@@ -981,6 +1011,9 @@ class RemoteSessionController extends ChangeNotifier {
     final challengeComp = Completer<ConnectChallengeEvent>();
     final bridgeComp = Completer<BridgeReadyEvent>();
     final relayFallbackComp = Completer<RelayFallbackEvent>();
+    Stopwatch? bridgeClock;
+    var relayReady = false;
+    var relayRequested = false;
     final rejectComp = Completer<ConnectRejectEvent>();
     final wsLostComp = Completer<void>();
     _sessionEndSub = signaling.sessionEndedStream.listen((event) {
@@ -1013,12 +1046,15 @@ class RemoteSessionController extends ChangeNotifier {
       signaling.bridgeReadyStream.listen((e) {
         if (e.sessionId == sid && !bridgeComp.isCompleted) {
           bridgeComp.complete(e);
+          if (_sessionDebugLog != null) bridgeClock = Stopwatch()..start();
         }
       }),
       signaling.relayFallbackStream.listen((e) {
         if (e.sessionId == sid &&
-            e.channel != 'audio' &&
+            e.channel == 'video' &&
+            !e.replacement &&
             !relayFallbackComp.isCompleted) {
+          relayReady = hasRelayAdmission(e, e.relayToken) && _hasVideoRelayEndpoint(e);
           relayFallbackComp.complete(e);
         }
       }),
@@ -1413,49 +1449,98 @@ class RemoteSessionController extends ChangeNotifier {
       if (!punchEnabled) {
         peerCandidates = _stripPunchCandidates(peerCandidates).trim();
       }
+      final localCandidates = advertisedCandidatesJson.trim();
       final skipDirectVideo = relayOnly ||
+          localCandidates.isEmpty || localCandidates == '[]' ||
           peerCandidates.isEmpty || peerCandidates == '[]';
       const maxDirectAttempts = 2;
       Future<bool> tryDirectVideo() async {
-        var p2p = (false, 0, '');
+        final punchLog = _sessionDebugLog;
+        final automatic = connectionMode == RemoteConnectionMode.auto && relayFallbackAllowed;
+        final checkSilentRetry = automatic && _settings.automaticRelayFallback &&
+            !bridge.samePublicNetwork && enableIpv6Direct &&
+            localCandidates.contains('"pub6-optin"') && peerCandidates.contains('"pub6-optin"');
+        var timeoutMs = directAttemptMs;
         for (var attempt = 1;
             !skipDirectVideo && attempt <= maxDirectAttempts;
             attempt++) {
           if (aborted()) return false;
+          if (relayFallbackAllowed && relayReady) break;
           _setPhase(
             SessionPhase.negotiatingTransport,
             attempt == 1
                 ? OsmiumI18n.current.establishingADirectConnection
                 : OsmiumI18n.current.directRetry(attempt, maxDirectAttempts),
           );
+          if (aborted()) return false;
           if (attempt > 1) {
             signaling.sendBridgeCandidates(
               sessionId: sid,
               candidatesJson: advertisedCandidatesJson,
             );
           }
-          final attemptStartMs = DateTime.now().millisecondsSinceEpoch;
-          p2p = await _runTransportOp(
+          punchLog?.record('direct_dispatch', {
+            'attempt': attempt,
+            'bridgeToDispatchMs': bridgeClock?.elapsedMilliseconds,
+            'requestedMs': timeoutMs,
+          });
+          final elapsed = Stopwatch()..start();
+          final p2p = await _runTransportOp(
             transportAddr,
             _connectPeerOp(
               engineFactory,
               transportAddr,
               sessionToken,
               peerCandidates,
-              1800,
+              timeoutMs,
+              punchLog == null ? null : elapsed,
+              inspectTimeout: attempt == 1 && checkSilentRetry,
             ),
           );
           if (aborted()) return false;
-          if (p2p.$1) {
-            if (p2p.$3.isNotEmpty) _peerEndpoint = p2p.$3;
+          final attemptMs = elapsed.elapsedMilliseconds;
+          punchLog?.record('direct_attempt', {
+            'attempt': attempt,
+            'attemptMs': attemptMs,
+            'connected': p2p.connected,
+            'route': p2p.route,
+            'relayReady': relayReady,
+            ...?p2p.timing,
+          });
+          if (p2p.connected) {
+            if (p2p.endpoint.isNotEmpty) _peerEndpoint = p2p.endpoint;
+            return true;
+          }
+          if (attemptMs < 200 ||
+              attempt == maxDirectAttempts || (relayFallbackAllowed && relayReady)) {
             break;
           }
-          final elapsedMs = DateTime.now().millisecondsSinceEpoch - attemptStartMs;
-          if (elapsedMs < 200 || relayFallbackComp.isCompleted) break;
+          final firstPunch = checkSilentRetry
+              ? (p2p.timing?['native'] as Map<String, int>?)
+              : null;
+          if (!relayFallbackComp.isCompleted && preferRelayBeforeRetry(
+            automatic: automatic,
+            samePublicNetwork: bridge.samePublicNetwork,
+            localCandidates: localCandidates,
+            peerCandidates: peerCandidates,
+            firstPunch: firstPunch,
+          )) {
+            relayRequested = signaling.sendRelayFallback(sessionId: sid);
+            if (!relayRequested) continue;
+            _setPhase(SessionPhase.connectingRelay, OsmiumI18n.current.connectingToTheCloudRelay);
+            timeoutMs = await remainingDirectRetryMs(
+              relayFallbackComp.future.then((_) => relayReady),
+            );
+            if (aborted()) return false;
+            _sessionDebugLog?.record('early_relay', {
+              'retryMs': timeoutMs,
+              'silentRepeat': firstPunch?['silentRepeat'] == 1,
+            });
+            if (timeoutMs == 0) break;
+          }
         }
 
-        if (aborted()) return false;
-        return p2p.$1;
+        return false;
       }
 
       engine.configureTransportCrypto(
@@ -1534,7 +1619,7 @@ class RemoteSessionController extends ChangeNotifier {
           updateStatus();
         }
 
-        if (!relayFallbackComp.isCompleted) {
+        if (!relayRequested && !relayFallbackComp.isCompleted) {
           signaling.sendRelayFallback(sessionId: sid, qualityFallback: fastP2pAuth());
         }
         final RelayFallbackEvent route;
@@ -1549,7 +1634,7 @@ class RemoteSessionController extends ChangeNotifier {
         } catch (_) {
           return false;
         }
-        if (aborted() || route.routeId.isEmpty || route.relayToken.isEmpty) {
+        if (aborted() || !hasRelayAdmission(route, route.relayToken)) {
           _relayStage = 'no-token';
           return false;
         }
@@ -1589,18 +1674,22 @@ class RemoteSessionController extends ChangeNotifier {
         intervalMs: 15000,
       );
 
-      preSurfaceFuture = platformBridge.createSurface(
+      // Dispatch the native worker before the platform texture request.
+      // Keep the latter a Future even if a platform implementation throws
+      // synchronously, so the worker is always awaited and cleanup stays paired.
+      final directFuture = tryDirectVideo();
+      preSurfaceFuture = Future.sync(() => platformBridge.createSurface(
         width: effectiveSettings.desiredWidth > 0
             ? effectiveSettings.desiredWidth
             : 1920,
         height: effectiveSettings.desiredHeight > 0
             ? effectiveSettings.desiredHeight
             : 1080,
-      );
+      ));
       preSurfaceFuture.ignore();
 
       var usedRelay = false;
-      final punched = await tryDirectVideo();
+      final punched = await directFuture;
       if (aborted()) return;
       if (!punched) {
         if (!allowRecoveryRelay) {
@@ -1657,7 +1746,7 @@ class RemoteSessionController extends ChangeNotifier {
               transportAddr,
               material.authTag32,
               authSettingsFor(relay),
-              relay ? 10000 : fastP2pAuth() ? 1100 : (relayFallbackComp.isCompleted ? 2500 : 5000),
+              relay ? 10000 : fastP2pAuth() ? 1100 : (relayReady ? 2500 : 5000),
             ),
           );
 
@@ -1985,6 +2074,20 @@ class RemoteSessionController extends ChangeNotifier {
       captchaRetried: true,
       authRetried: authRetried,
     );
+  }
+
+  bool _hasVideoRelayEndpoint(RelayFallbackEvent route) {
+    try {
+      final uri = _buildRelayUri(
+        relayPath: route.relayPath,
+        sessionId: route.sessionId,
+        relayToken: route.relayToken,
+        routeId: route.routeId,
+      );
+      return uri.host.isNotEmpty && uri.path == '/relay';
+    } on FormatException {
+      return false;
+    }
   }
 
   Uri _buildRelayUri({

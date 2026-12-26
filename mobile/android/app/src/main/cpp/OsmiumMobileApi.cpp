@@ -1318,6 +1318,15 @@ extern "C"
         return 1;
     }
 
+    int32_t OsmiumMobile_ReadPunchTiming(void* transport, char* output, int32_t capacity)
+    {
+        if (!transport || !output || capacity <= 0) return 0;
+        const auto& timing = static_cast<MobileTransport*>(transport)->LastPunchTiming();
+        if (timing.empty() || timing.size() >= static_cast<size_t>(capacity)) return 0;
+        std::memcpy(output, timing.c_str(), timing.size() + 1);
+        return static_cast<int32_t>(timing.size());
+    }
+
     void OsmiumMobile_ConfigureMainlandP2p(void* transport, int32_t hint)
     {
         if (transport) static_cast<MobileTransport*>(transport)->ConfigureMainlandP2p(hint);

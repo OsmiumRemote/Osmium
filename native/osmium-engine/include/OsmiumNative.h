@@ -326,6 +326,10 @@ OSMIUM_API int32_t Osmium_CreateSessionTransport(
     const char* stunHost, uint16_t stunPort, int32_t interfaceOnly, int32_t enableIPv6Direct,
     void** outTransport, char* outLocalCandidatesJson, int32_t jsonBufLen);
 
+OSMIUM_API int32_t Osmium_CreateSessionTransportWithPolicy(
+    const char* stunHost, uint16_t stunPort, int32_t interfaceOnly, int32_t enableIPv6Direct,
+    int32_t bypassLocalProxy, void** outTransport, char* outLocalCandidatesJson, int32_t jsonBufLen);
+
 OSMIUM_API int32_t Osmium_CreateTransport(
     const char* stunHost,
     uint16_t stunPort,
@@ -366,6 +370,8 @@ OSMIUM_API void Osmium_ConfigureMainlandP2p(void* transport, int32_t hint);
 OSMIUM_API void Osmium_SetTransportPunchHint(
     void* transport, int32_t punchDelayMs, int32_t samePublicNetwork);
 
+// Stop initial direct negotiation. The owner must join ConnectPeerP2P before rebinding or destroying.
+OSMIUM_API void Osmium_CancelDirectProbe(void* transport);
 OSMIUM_API void Osmium_CloseTransport(void* transport);
 OSMIUM_API void Osmium_DestroyTransport(void* transport);
 

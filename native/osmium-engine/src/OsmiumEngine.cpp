@@ -7905,9 +7905,17 @@ OSMIUM_API int32_t Osmium_CreateSessionTransport(
     const char* stunHost, uint16_t stunPort, int32_t interfaceOnly, int32_t enableIPv6Direct,
     void** outTransport, char* outLocalCandidatesJson, int32_t jsonBufLen)
 {
+    return Osmium_CreateSessionTransportWithPolicy(stunHost, stunPort, interfaceOnly, enableIPv6Direct,
+                                                    0, outTransport, outLocalCandidatesJson, jsonBufLen);
+}
+
+OSMIUM_API int32_t Osmium_CreateSessionTransportWithPolicy(
+    const char* stunHost, uint16_t stunPort, int32_t interfaceOnly, int32_t enableIPv6Direct,
+    int32_t bypassLocalProxy, void** outTransport, char* outLocalCandidatesJson, int32_t jsonBufLen)
+{
     if (!outTransport) return 0;
     *outTransport = nullptr;
-    auto transport = std::make_unique<OsmiumTransport>(enableIPv6Direct == 1);
+    auto transport = std::make_unique<OsmiumTransport>(enableIPv6Direct == 1, bypassLocalProxy == 1);
     std::string candidates = "[]";
     if ((interfaceOnly || stunHost || stunPort) &&
         !transport->InitializeAndProbeStun(stunHost, stunPort, candidates, !interfaceOnly)) return 0;
@@ -8042,6 +8050,11 @@ OSMIUM_API void Osmium_SetTransportPunchHint(
 {
     if (!transport) return;
     static_cast<OsmiumTransport*>(transport)->SetPunchHint(punchDelayMs, samePublicNetwork != 0);
+}
+
+OSMIUM_API void Osmium_CancelDirectProbe(void* transport)
+{
+    if (transport) static_cast<OsmiumTransport*>(transport)->CancelDirectProbe();
 }
 
 OSMIUM_API void Osmium_CloseTransport(void* transport)
