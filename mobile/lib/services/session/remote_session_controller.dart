@@ -465,6 +465,67 @@ class RemoteSessionController extends ChangeNotifier {
   final _osdAverager = SessionStatsAverager();
   SessionStatsSnapshot _osdStats = const SessionStatsSnapshot();
   SessionStatsSnapshot get osdStats => _osdStats;
+  DateTime? _connectedAt;
+  DateTime? get connectedAt => _connectedAt;
+  String _peerEndpoint = '';
+  String get peerIp => _stripPort(_peerEndpoint);
+  String _localIp = '';
+  List<Map<String, dynamic>> _localCandidates = const [];
+
+  static String _stripPort(String endpoint) {
+    if (endpoint.isEmpty) return '';
+    if (endpoint.startsWith('[')) {
+      final end = endpoint.indexOf(']');
+      return end > 1 ? endpoint.substring(1, end) : endpoint;
+    }
+    final firstColon = endpoint.indexOf(':');
+    if (firstColon != -1 && firstColon == endpoint.lastIndexOf(':')) {
+      return endpoint.substring(0, firstColon);
+    }
+    return endpoint;
+  }
+
+  String localIpForRoute(int transportRoute) {
+    if (_localIp.isNotEmpty) return _localIp;
+    final candidates = <(String ip, String type)>[];
+    for (final entry in _localCandidates) {
+      final ip = (entry['ip'] as String?)?.trim() ?? '';
+      final type = (entry['type'] as String?)?.trim() ?? '';
+      if (ip.isEmpty ||
+          ip == '127.0.0.1' ||
+          ip == '::1' ||
+          type == 'loopback') {
+        continue;
+      }
+      candidates.add((ip, type));
+    }
+    if (candidates.isEmpty) return '';
+
+    String? firstWhere(bool Function((String ip, String type)) test) {
+      for (final c in candidates) {
+        if (test(c)) return c.$1;
+      }
+      return null;
+    }
+
+    return switch (transportRoute) {
+          2 => firstWhere(
+              (c) =>
+                  c.$1.contains(':') &&
+                  !c.$1.toLowerCase().startsWith('fe80:'),
+            ) ??
+            firstWhere((c) => c.$1.contains(':')),
+          3 => firstWhere((c) => c.$2 == 'srflx') ??
+            firstWhere((c) => c.$2 == 'lan4') ??
+            firstWhere((c) => !c.$1.contains(':')),
+          1 => firstWhere((c) => c.$2 == 'lan4') ??
+            firstWhere((c) => !c.$1.contains(':')),
+          _ => firstWhere((c) => c.$2 == 'srflx') ??
+            firstWhere((c) => c.$2 == 'lan4') ??
+            candidates.first.$1,
+        } ??
+        '';
+  }
   bool _weakNetwork = false;
   bool get weakNetwork =>
       _phase == SessionPhase.streaming && _hasReceivedFirstFrame && _weakNetwork;
@@ -830,6 +891,10 @@ class RemoteSessionController extends ChangeNotifier {
     _stats = const SessionStatsSnapshot();
     _osdStats = const SessionStatsSnapshot();
     _osdAverager.reset();
+    _connectedAt = null;
+    _peerEndpoint = '';
+    _localIp = '';
+    _localCandidates = const [];
     _profileRestored = false;
     _micGenerationAtConnect = _micGeneration;
     _hostStatus = const HostSessionStatusDto();
@@ -1291,6 +1356,15 @@ class RemoteSessionController extends ChangeNotifier {
       _transportHandle = transportPtr;
       final transportAddr = transportPtr.address;
       final localCandidatesJson = transportRes.$2;
+      try {
+        final decoded = jsonDecode(localCandidatesJson);
+        if (decoded is List) {
+          _localCandidates = decoded
+              .whereType<Map>()
+              .map((entry) => Map<String, dynamic>.from(entry))
+              .toList(growable: false);
+        }
+      } catch (_) {}
 
       final advertisedCandidatesJson = relayOnly
           ? '[]'
@@ -1372,7 +1446,10 @@ class RemoteSessionController extends ChangeNotifier {
             ),
           );
           if (aborted()) return false;
-          if (p2p.$1) break;
+          if (p2p.$1) {
+            if (p2p.$3.isNotEmpty) _peerEndpoint = p2p.$3;
+            break;
+          }
           final elapsedMs = DateTime.now().millisecondsSinceEpoch - attemptStartMs;
           if (elapsedMs < 200 || relayFallbackComp.isCompleted) break;
         }
@@ -1697,6 +1774,7 @@ class RemoteSessionController extends ChangeNotifier {
       return;
     }
     if (aborted()) return;
+    _connectedAt ??= DateTime.now();
     _nativeAudioEnabled = effectiveSettings.enableAudio;
     engine.setAudioMute(_sessionHandle, audioMuted);
     engine.setAudioVolume(_sessionHandle, audioVolume);
@@ -1790,6 +1868,8 @@ class RemoteSessionController extends ChangeNotifier {
       }
 
       _lanChannel = channel;
+      _peerEndpoint = LanNetwork.addressOf(channel.remoteIp).address;
+      _localIp = LanNetwork.addressOf(channel.localIp).address;
       _setPhase(SessionPhase.negotiatingTransport, OsmiumI18n.current.establishingADirectConnection);
       final local = engine.createLanTransport(channel.localIp);
       _transportHandle = local.transport;
@@ -3326,6 +3406,10 @@ class RemoteSessionController extends ChangeNotifier {
     _stats = const SessionStatsSnapshot();
     _osdStats = const SessionStatsSnapshot();
     _osdAverager.reset();
+    _connectedAt = null;
+    _peerEndpoint = '';
+    _localIp = '';
+    _localCandidates = const [];
     _weakNetwork = false;
     _setPhase(SessionPhase.requesting, paired
         ? OsmiumI18n.current.waitForPairedLan

@@ -16,7 +16,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get switchMapping => '切换方案';
 
   @override
-  String get inputModeHelp => '日常操作推荐标准模式，无需额外驱动。部分应用不响应时，可尝试HID驱动模式（HIDMaestro）或USB兼容模式（USBIP-WIN2）。驱动模式需电脑端允许并安装对应驱动。';
+  String get inputModeHelp =>
+      '日常操作推荐标准模式，无需额外驱动。部分应用不响应时，可尝试HID驱动模式（HIDMaestro）或USB兼容模式（USBIP-WIN2）。驱动模式需电脑端允许并安装对应驱动。';
 
   @override
   String get layoutShareEmail => '邮件分享';
@@ -49,7 +50,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get superScreenExit => '退出超级屏';
 
   @override
-  String get superScreenHint => '开启后仅使用虚拟屏，被控电脑的实体屏将黑屏。调整规格时可能短暂亮屏，退出或断开后恢复原布局。仅限同账号。支持30-240 Hz，4K最高144 Hz。';
+  String get superScreenHint =>
+      '开启后仅使用虚拟屏，被控电脑的实体屏将黑屏。调整规格时可能短暂亮屏，退出或断开后恢复原布局。仅限同账号。支持30-240 Hz，4K最高144 Hz。';
 
   @override
   String get superScreenLocal => '本机屏幕';
@@ -58,7 +60,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get superScreenPreset => '选择预设或在下方自定义';
 
   @override
-  String get superScreenInvalid => '请输入320-3840之间的偶数像素，短边最多2160。刷新率为30-240 Hz，总像素速率最高为4K 144 Hz。';
+  String get superScreenInvalid =>
+      '请输入320-3840之间的偶数像素，短边最多2160。刷新率为30-240 Hz，总像素速率最高为4K 144 Hz。';
 
   @override
   String get superScreenWidth => '宽度';
@@ -235,13 +238,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionDebugLogShareFailed => '无法打开系统分享';
 
   @override
-  String get exportDialogTitle => '保存键位配置';
-
-  @override
   String get sessionDebugLogDelete => '删除日志';
 
   @override
   String get sessionDebugLogDeleteFailed => '无法删除这份日志';
+
+  @override
+  String get exportDialogTitle => '保存键位配置';
 
   @override
   String get importDialogTitle => '选择键位配置文件';
@@ -563,7 +566,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get securityCheck => '安全验证';
 
   @override
-  String get scanTheQrCodeShownInTheOsmiumDesktopApp => '请扫描Osmium电脑端的登录或局域网配对二维码';
+  String get scanTheQrCodeShownInTheOsmiumDesktopApp =>
+      '请扫描Osmium电脑端的登录或局域网配对二维码';
 
   @override
   String get cameraAccessIsRequiredToScanQrCodes => '需要相机权限以扫描二维码';
@@ -898,8 +902,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get yuv420DecodeFallback => 'YUV 4:4:4解码失败，此会话改用4:2:0。';
 
   @override
-  String windowsFpsLimitNotice(int requested, int limit) =>
-      '串流帧率设为${requested}帧/秒，超过被控Windows端的${limit}帧/秒上限。';
+  String windowsFpsLimitNotice(int requested, int limit) {
+    return '串流帧率设为$requested帧/秒，超过被控Windows端的$limit帧/秒上限。';
+  }
 
   @override
   String get unlock500MbpsCap => '解锁 500M 上限';
@@ -983,7 +988,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lockPin => '锁屏PIN自动解锁';
 
   @override
-  String get lockPinHint => '仅在本机加密保存这台电脑的Windows Hello数字PIN。下次连接时，若电脑已锁屏且选中PIN登录，将自动填写一次。';
+  String get lockPinHint =>
+      '仅在本机加密保存这台电脑的Windows Hello数字PIN。下次连接时，若电脑已锁屏且选中PIN登录，将自动填写一次。';
 
   @override
   String get lockPinEnabled => '已启用，PIN仅加密保存在本机。输入新PIN可替换，删除后停止自动解锁。';
@@ -1710,7 +1716,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAutomaticRelayFallback => '会话中自动切换中转';
 
   @override
-  String get sessionAutomaticRelayFallbackHint => '公网直连持续不可用时自动切换中转。关闭后，建立新连接失败时仍可使用中转。';
+  String get sessionAutomaticRelayFallbackHint =>
+      '公网直连持续不可用时自动切换中转。关闭后，建立新连接失败时仍可使用中转。';
 
   @override
   String get sessionLanDirectOnlyHint => '局域网不可用';
@@ -1734,9 +1741,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionDirectSwitchFailed => '暂时无法直连，继续使用中转';
 
   @override
-  String get conservativePunching => '保守打洞模式';
-
-  @override
   String get bypassLocalProxy => '绕过本地代理';
 
   @override
@@ -1747,8 +1751,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ipv6Direct => 'IPv6直连';
 
   @override
-  String get ipv6DirectHint =>
-      '双方都开启后，新连接才可使用IPv6直连。默认使用IPv4 P2P，局域网始终使用IPv4。';
+  String get ipv6DirectHint => '双方都开启后，新连接才可使用IPv6直连。默认使用IPv4 P2P，局域网始终使用IPv4。';
+
+  @override
+  String get conservativePunching => '保守打洞模式';
 
   @override
   String get turnOnWhenTheRouterDropsOrStuttersLowersP2pProbe =>
@@ -1817,6 +1823,83 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String networkOsdLoss(String value) {
     return '丢包$value%';
+  }
+
+  @override
+  String get viewDetailedStats => '查看详细统计';
+
+  @override
+  String get statNetworkLatency => '网络延时';
+
+  @override
+  String get statFrameLatency => '帧延时';
+
+  @override
+  String get statFrameRate => '帧率';
+
+  @override
+  String get statBandwidth => '带宽占用';
+
+  @override
+  String get statPacketLoss => '丢包率';
+
+  @override
+  String get statConnectionTime => '连接时间';
+
+  @override
+  String get statTransportChannel => '传输通道';
+
+  @override
+  String get statEncryptedChannel => '加密通道';
+
+  @override
+  String get statSignalProtocol => '信令协议';
+
+  @override
+  String get statRelayProtocol => '中继协议';
+
+  @override
+  String get statHostIp => '被控端IP';
+
+  @override
+  String get statClientIp => '控制端IP';
+
+  @override
+  String get statClientVersion => '客户端版本';
+
+  @override
+  String get statClientSystem => '客户端系统';
+
+  @override
+  String get statResolution => '分辨率';
+
+  @override
+  String get statCodecMode => '编码模式';
+
+  @override
+  String get statColorFormat => '色彩格式';
+
+  @override
+  String get statDecoder => '解码方式';
+
+  @override
+  String get statHardwareDecode => '硬件解码';
+
+  @override
+  String get statRouteLanDirect => 'UDP 局域网直连';
+
+  @override
+  String get statRouteIpv6Direct => 'UDP IPv6 直连';
+
+  @override
+  String get statRouteP2pDirect => 'UDP P2P 直连';
+
+  @override
+  String get statRouteRelay => '云端中继';
+
+  @override
+  String statRouteRelayWithLocation(String location) {
+    return '云端中继 ($location)';
   }
 
   @override
@@ -3249,6 +3332,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cropAvatarConfirm => '确认并上传';
+
   @override
   String get editDeviceAnnotations => '备注和颜色标签';
 
@@ -3280,7 +3364,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deviceTagPurple => '紫色';
 
   @override
-  String deviceNoteLimit(int limit) => '备注最多$limit个字符';
+  String deviceNoteLimit(int limit) {
+    return '备注最多$limit个字符';
+  }
 
   @override
   String get messageCenter => '消息中心';
@@ -3325,19 +3411,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get layoutIconRejectedTitle => '按键方案图标未通过审核';
 
   @override
-  String get layoutIconRejectedBody => '你提交的按键方案图标未通过审核，本次更改未发布。请在发布记录中更换符合社区规范的图标后重新提交。';
+  String get layoutIconRejectedBody =>
+      '你提交的按键方案图标未通过审核，本次更改未发布。请在发布记录中更换符合社区规范的图标后重新提交。';
 
   @override
-  String get avatarReviewRejectedBody => '你提交的头像未通过审核，原头像已保留。请选择符合社区规范的清晰静态图片，在账户设置中重新上传。';
+  String get avatarReviewRejectedBody =>
+      '你提交的头像未通过审核，原头像已保留。请选择符合社区规范的清晰静态图片，在账户设置中重新上传。';
 
   @override
   String get layoutShareMessageTitle => '收到新的键位方案';
 
   @override
-  String layoutShareMessageBody(String name) => '对方向你分享了键位方案“$name”。';
+  String layoutShareMessageBody(String name) {
+    return '对方向你分享了键位方案“$name”。';
+  }
 
   @override
-  String get layoutShareGuide => '打开我的-键位工坊-收件箱，选择该方案，检查按键后点击确认接收。分享自发送起30天内有效。';
+  String get layoutShareGuide =>
+      '打开我的-键位工坊-收件箱，选择该方案，检查按键后点击确认接收。分享自发送起30天内有效。';
 
   @override
   String get layoutShareAccepted => '你已接收这份方案，可在我的方案中查看。';
@@ -3395,6 +3486,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appBackgroundAccentHint => '更换背景图时自动调整主题色。';
+
+  @override
+  String get appBackgroundNeutral => '未提取到明显的颜色，继续使用原主题色。';
 
   @override
   String get signInToSyncDevices => '登录后可同步设备，一键连接。';
@@ -3545,9 +3639,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lanTimeout => '局域网连接超时，请重试。';
-
-  @override
-  String get appBackgroundNeutral => '未提取到明显的颜色，继续使用原主题色。';
 
   @override
   String get vpnConnectionWarning =>
