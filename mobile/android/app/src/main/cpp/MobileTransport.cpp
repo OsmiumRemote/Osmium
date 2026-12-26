@@ -3697,7 +3697,7 @@ namespace osmium::mobile
             },
             [&](std::vector<uint8_t>& received) { return probe.ReceiveEncrypted(received, 4); },
             [&] { return m_Closed.load(std::memory_order_acquire) || probe.m_ProbeCancelled.load(); },
-            UsesPersistentRoutes());
+            UsesPersistentRoutes(), m_RelayMode.load() ? GetCongestionFeedbackLossX100() : -1);
         LOGI("Direct media-sized probe: %s", passed ? "passed" : "failed; keeping relay");
         return passed;
     }

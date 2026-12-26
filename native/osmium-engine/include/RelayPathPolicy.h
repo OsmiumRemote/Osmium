@@ -111,10 +111,25 @@ namespace osmium::relaypath
             peerPassed |= peerReady;
         }
 
-        bool Passed() const
+        bool Passed(int relayLossX100 = -1) const
         {
-            return endSeen && std::all_of(counts.begin(), counts.begin() + windows,
-                [&](uint16_t count) { return count * 100 >= windowSize * 95; });
+            if (!endSeen) return false;
+            if (windows == 2) return counts[0] >= 95 && counts[1] >= 95;
+
+            // Judge the whole three-second sample, but reject stalls even
+            // when a burst of missing packets crosses a window boundary.
+            if (*std::min_element(counts.begin(), counts.end()) < 18) return false;
+            const int receivedCount = counts[0] + counts[1] + counts[2];
+            // Require 95% overall. Allow one more loss only if the active
+            // relay itself has at least 8% recent loss (unknown is -1).
+            if (receivedCount < (relayLossX100 >= 800 ? 56 : 57)) return false;
+            int missing = 0;
+            for (int i = 0; i < 60; ++i)
+            {
+                missing = received[i] ? 0 : missing + 1;
+                if (missing >= 3) return false;
+            }
+            return true;
         }
 
         const uint16_t windowSize;
@@ -126,12 +141,14 @@ namespace osmium::relaypath
     };
 
     template <typename Clock, typename Send, typename Receive, typename Cancelled>
-    bool VerifyProbe(Clock nowMs, Send send, Receive receive, Cancelled cancelled, bool paced = false)
+    bool VerifyProbe(Clock nowMs, Send send, Receive receive, Cancelled cancelled, bool paced = false,
+                     int relayLossX100 = -1)
     {
         const uint64_t deadline = nowMs() + (paced ? 5200 : kProbeTimeoutMs);
         ProbeResult result(paced);
         uint64_t nextSend = 0;
         uint64_t bothReadyAt = 0;
+        bool ready = false;
         proto::P2pPathProbePayload packet{};
         std::vector<uint8_t> received;
 
@@ -139,14 +156,14 @@ namespace osmium::relaypath
         {
             const uint64_t now = nowMs();
             if (now >= deadline) return false;
-            if (result.Passed() && result.peerPassed)
+            if (ready && result.peerPassed)
             {
                 if (bothReadyAt == 0) bothReadyAt = now;
                 if (now - bothReadyAt >= kReadyHoldMs) return true;
             }
             if (now >= nextSend)
             {
-                packet.ready = result.Passed();
+                packet.ready = ready;
                 send(packet);
                 ++packet.sample;
                 nextSend = now + (paced ? 50 : kProbeSpacingMs);
@@ -159,6 +176,7 @@ namespace osmium::relaypath
                 proto::P2pPathProbePayload sample;
                 std::memcpy(&sample, received.data(), sizeof(sample));
                 result.Record(sample.sample, sample.ready != 0);
+                ready = ready || result.Passed(relayLossX100);
             }
         }
         return false;

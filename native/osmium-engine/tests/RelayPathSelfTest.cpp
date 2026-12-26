@@ -191,6 +191,24 @@ int main()
     assert(!RunProbe(2, true, true));
     assert(!RunProbe(0, false, true));
 
+    // Isolated loss within one window is fine; a stall across windows is not.
+    const auto sample = [](std::initializer_list<int> dropped, int relayLoss = -1)
+    {
+        osmium::relaypath::ProbeResult result(true);
+        for (int i = 0; i <= 60; ++i)
+            if (std::find(dropped.begin(), dropped.end(), i) == dropped.end())
+                result.Record(static_cast<uint16_t>(i), true);
+        return result.Passed(relayLoss);
+    };
+    assert(sample({1, 14}));
+    assert(sample({1, 14, 35}));
+    assert(!sample({18, 19, 20}));
+    assert(!sample({1, 8, 14}));
+    assert(!sample({1, 14, 35, 47}));
+    assert(sample({1, 14, 35, 47}, 1000));
+    assert(!sample({1, 14, 35, 47, 49}, 1500));
+    assert(!sample({60}));
+
     osmium::relaypath::RelayCycleBudget cycles;
     for (int i = 0; i < 5; ++i) assert(!cycles.RecordReturn(true));
     assert(cycles.RecordReturn(true));
