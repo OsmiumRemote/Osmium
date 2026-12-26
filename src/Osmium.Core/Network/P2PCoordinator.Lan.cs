@@ -40,6 +40,7 @@ public sealed partial class P2PCoordinator
             _clientSessions.Add(sessionId, state);
         }
 
+        using var feedbackLog = _account.BeginFeedbackLog(host: false);
         IntPtr transport = IntPtr.Zero;
         using var setup = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         setup.CancelAfter(LanSetupTimeoutMs);
@@ -70,6 +71,7 @@ public sealed partial class P2PCoordinator
             openingWindow();
             var window = launch(new RemoteSessionLaunchArgs
             {
+                FeedbackLog = feedbackLog,
                 Transport = transport,
                 SessionId = sessionId,
                 TargetDeviceId = target,

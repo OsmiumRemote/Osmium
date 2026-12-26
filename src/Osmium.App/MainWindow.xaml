@@ -141,6 +141,14 @@
             </NavigationView.MenuItems>
 
             <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="NavFeedbackItem" SelectsOnInvoked="False">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Help" />
+                    </NavigationViewItem.Icon>
+                    <NavigationViewItem.Content>
+                        <TextBlock x:Name="NavFeedbackText" FontFamily="{StaticResource AppGlobalFont}" TextTrimming="CharacterEllipsis" />
+                    </NavigationViewItem.Content>
+                </NavigationViewItem>
                 <NavigationViewItem x:Name="NavMessageCenterItem" Tag="MessageCenter" HorizontalContentAlignment="Stretch">
                     <NavigationViewItem.Icon>
                         <SymbolIcon Symbol="Mail" />

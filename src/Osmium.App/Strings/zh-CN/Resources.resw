@@ -1779,4 +1779,21 @@
   <data name="Acc_Recipients" xml:space="preserve"><value>第三方及接收方清单</value></data>
   <data name="Acc_AgreementsChanged" xml:space="preserve"><value>协议已更新，请重新阅读并确认。</value></data>
   <data name="Acc_AgreementsRetry" xml:space="preserve"><value>协议加载失败，重试</value></data>
+  <data name="Feedback_Title" xml:space="preserve"><value>问题反馈</value></data>
+  <data name="Feedback_New" xml:space="preserve"><value>填写反馈</value></data>
+  <data name="Feedback_Mine" xml:space="preserve"><value>我的反馈</value></data>
+  <data name="Feedback_Update" xml:space="preserve"><value>补充原帖</value></data>
+  <data name="Feedback_Upload" xml:space="preserve"><value>上传并继续</value></data>
+  <data name="Feedback_Latest" xml:space="preserve"><value>一键上传最近一次日志</value></data>
+  <data name="Feedback_Local" xml:space="preserve"><value>本地远控日志（可选，最多6条）</value></data>
+  <data name="Feedback_Hint" xml:space="preserve"><value>只上传选中记录的时间、时长、角色、连接事件和性能指标。日志仅你和管理员可见，可在网页预览后附到新帖或原帖。</value></data>
+  <data name="Feedback_Legacy" xml:space="preserve"><value>早期日志，账户未核实</value></data>
+  <data name="Feedback_Host" xml:space="preserve"><value>被控端</value></data>
+  <data name="Feedback_Controller" xml:space="preserve"><value>主控端</value></data>
+  <data name="Feedback_Empty" xml:space="preserve"><value>本机还没有可用的远控日志，可直接填写反馈。</value></data>
+  <data name="Feedback_Manual" xml:space="preserve"><value>可在浏览器登录Osmium账户。若要附上本地日志，请先在客户端登录官方服务。</value></data>
+  <data name="Feedback_OpenFailed" xml:space="preserve"><value>无法打开反馈页面，请重试。也可以手动登录，不附带日志。</value></data>
+  <data name="Feedback_Web" xml:space="preserve"><value>手动登录</value></data>
+  <data name="Feedback_ReadFailed" xml:space="preserve"><value>无法读取本地日志。你仍可以直接填写反馈。</value></data>
+  <data name="Feedback_RecordFmt" xml:space="preserve"><value>{0} - {1} - {2}</value></data>
 </root>

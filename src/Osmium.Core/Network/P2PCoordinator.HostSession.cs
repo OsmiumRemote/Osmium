@@ -24,6 +24,7 @@ public sealed partial class P2PCoordinator : IDisposable
     private const int HostVideoStartupGraceMs = 20000;
     private const int HostVideoWatchdogPollMs = 1000;
 
+    private FeedbackSessionLog? _hostFeedbackLog;
     private uint? _activeHostDisplaySlot;
     private CancellationTokenSource? _hostVideoWatchdogCts;
     private long _hostVideoWatchdogFrames = -1;
@@ -1549,6 +1550,8 @@ public sealed partial class P2PCoordinator : IDisposable
                 string.Equals(_activeHostSessionId, sessionId, StringComparison.Ordinal))
             {
                 _hostSessionEstablished = true;
+                _hostFeedbackLog = _account.BeginFeedbackLog(host: true);
+                _hostFeedbackLog?.Connected();
                 confirmedHostInfo = _pendingHostSessionInfo;
                 _pendingHostSessionInfo = null;
                 shouldRefreshTempCode = _pendingHostRefreshTempCode;
@@ -1605,6 +1608,7 @@ public sealed partial class P2PCoordinator : IDisposable
         lock (_hostLock)
         {
             if (_activeHostSessionId != sessionId) return;
+            _hostFeedbackLog?.Sample(stats.TransportRoute, stats.RttMs, stats.Fps, stats.BitrateMbps);
             Volatile.Write(ref _hostVideoWatchdogFrames, stats.EncodedFrames);
             Volatile.Write(ref _hostVideoWatchdogLastStatsTickMs, Environment.TickCount64);
         }
@@ -1985,6 +1989,8 @@ public sealed partial class P2PCoordinator : IDisposable
             _activeHostWebRtc = null;
             _hostConfirmTimeoutCts = null;
             _hostVideoWatchdogCts = null;
+            _hostFeedbackLog?.Dispose();
+            _hostFeedbackLog = null;
             _activeHostSessionId = null;
             Volatile.Write(ref _activeHostPeerId, null);
             _hostSessionEstablished = false;

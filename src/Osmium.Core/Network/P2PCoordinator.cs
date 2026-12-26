@@ -362,6 +362,8 @@ public sealed class HostSessionStatusDto
 
 public sealed class RemoteSessionLaunchArgs
 {
+    public FeedbackSessionLog? FeedbackLog { get; init; }
+
     public required IntPtr Transport
     {
         get;
@@ -1355,6 +1357,7 @@ public sealed partial class P2PCoordinator : IDisposable
             firstClientSession = _clientSessions.Count == 1;
         }
 
+        using var feedbackLog = fileTransferOnly ? null : _account.BeginFeedbackLog(host: false);
         if (firstClientSession)
         {
             // Announce that we are a controller, but keep the "accepting remote control" flag as
@@ -2146,6 +2149,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
                     var launchArgs = new RemoteSessionLaunchArgs
                     {
+                        FeedbackLog = feedbackLog,
                         Transport = transport,
                         SessionId = sessionId,
                         TargetDeviceId = normalizedTarget,
@@ -2234,6 +2238,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 // while its native function pointers were still in use.
                 OsmiumClientStartedDelegate startedDelegate = (w, h, codec, dec) =>
                 {
+                    feedbackLog?.Connected();
                     _log.Info($"Client stream started: {w}x{h} {codec} via {dec}");
                     _ = ConfirmClientSessionAsync(sessionId);
                     ReportStreamStarted();
@@ -2246,6 +2251,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         if (lossX100 >= 0)
                             _signaling.ReportRelayLoss(sessionId, lossX100 / 100.0);
                     }
+                    feedbackLog?.Sample(in stats);
                     ClientStatsUpdated?.Invoke(stats);
                 };
                 OsmiumClientEndedDelegate endedDelegate = (code, msg) =>

@@ -778,9 +778,11 @@ public sealed partial class RemoteSessionWindow : Window
 
         IntPtr panelUnk = ((IWinRTObject)VideoSwapChainPanel).NativeObject.ThisPtr;
 
+        var feedbackLog = _launchArgs.FeedbackLog;
         _startedDel = (w, h, codec, dec) =>
         {
             if (_isClosed || _remoteSessionEnded) return;
+            feedbackLog?.Connected();
             App.Engine.Logging.Info($"Embedded stream active: {w}x{h} {codec} via {dec}");
             DispatcherQueue.TryEnqueue(() => CompleteFirstVideoFrame(w, h));
         };
@@ -788,6 +790,7 @@ public sealed partial class RemoteSessionWindow : Window
         _statsDel = (in OsmiumClientStats stats) =>
         {
             if (_isClosed || _remoteSessionEnded) return;
+            feedbackLog?.Sample(in stats);
             OsmiumClientStats copy = stats;
             long sampleTime = Stopwatch.GetTimestamp();
             long sampleTick = Environment.TickCount64;
