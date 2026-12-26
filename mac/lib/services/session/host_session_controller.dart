@@ -1307,8 +1307,9 @@ class HostSessionController extends ChangeNotifier {
       final route = await bridge;
       retry.cancel();
       if (!attempt.active || route == null) return;
-      if (route.mainlandP2p) {
-        _engine.mainlandP2pMonitor?.configure(transport, route.p2pQualityHint!);
+      final qualityHint = route.p2pQualityHint;
+      if (qualityHint != null && !fileOnly && !relayOnly) {
+        _engine.mainlandP2pMonitor?.configure(transport, qualityHint);
       }
       _engine.setTransportPunchHint(
         transport: transport,
@@ -2163,8 +2164,9 @@ class HostSessionController extends ChangeNotifier {
       final route = await bridge;
       retry.cancel();
       if (!rt.active || route == null) return;
-      if (route.mainlandP2p) {
-        _engine.mainlandP2pMonitor?.configure(transport, route.p2pQualityHint!);
+      final qualityHint = route.p2pQualityHint;
+      if (qualityHint != null && !relayOnly) {
+        _engine.mainlandP2pMonitor?.configure(transport, qualityHint);
       }
       _engine.setTransportPunchHint(
         transport: transport,
@@ -2426,7 +2428,7 @@ class HostSessionController extends ChangeNotifier {
         offer.routeId.isEmpty || offer.relayToken.isEmpty) {
       return;
     }
-    final relay = attempt.relay = _HostRelay(_engine, transport, _signaling);
+    final relay = attempt.relay = _HostRelay(_engine, transport, _signaling, requirePeerReady: true);
     unawaited(() async {
       var ready = false;
       try {
@@ -2637,7 +2639,8 @@ Future<void> _stopHost(int address) => Isolate.run(
 );
 
 class _HostRelay {
-  _HostRelay(this.engine, this.transport, this._signaling);
+  _HostRelay(this.engine, this.transport, this._signaling, {this.requirePeerReady = false});
+  final bool requirePeerReady;
   final SignalingClient _signaling;
   final OsmiumEngine engine;
   final Pointer<Void> transport;
@@ -2659,6 +2662,7 @@ class _HostRelay {
       cancelled,
       lost,
       commit,
+      _,
     ) {
       final audio = offer.channel == 'audio';
       final ticket = audio ? offer.audioRelayToken : offer.relayToken;
@@ -2728,6 +2732,7 @@ class _HostRelay {
 
       final inbound = await openRelayInbound(
         _signaling, ws, allocation,
+        beforeProof: () => !closed(),
         commit: commit == null ? null : () => commit(
           () => !closed() && ws.readyState == HttpsChannel.open && bindNative(),
         ),
@@ -2819,7 +2824,7 @@ class _HostRelay {
         } catch (_) {}
       });
       var paired = await attempt.race(ready.future, const Duration(seconds: 12));
-      if (paired == null && attempt.active && !closed() && identical(_ws, ws)) {
+      if (paired == null && !requirePeerReady && attempt.active && !closed() && identical(_ws, ws)) {
         debugPrint('[OsmiumRelay] host peer not ready after 12s; keeping route open');
         mediaAllowed = true;
         paired = bindNative();

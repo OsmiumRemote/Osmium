@@ -2856,6 +2856,7 @@ namespace osmium
         m_RecentLossX100.store(0, std::memory_order_relaxed);
         m_RecentReceivedSamples.store(0, std::memory_order_relaxed);
         m_RecentLossSampleMs.store(0, std::memory_order_relaxed);
+        m_LastPacketLossMs.store(0, std::memory_order_relaxed);
         m_LastRttMs.store(0, std::memory_order_relaxed);
         m_P2pQuality.Reset();
         m_MediaPathChangedAtUs = NowMicros();
@@ -2869,10 +2870,10 @@ namespace osmium
         if (GetTransportRoute() != static_cast<int32_t>(TransportRoute::P2pIPv4) ||
             !m_AutomaticRelayFallback.load(std::memory_order_acquire) || !IsEncryptionEnabled() ||
             (GetPeerCaps() & proto::kPeerCapDirectRecovery) == 0) return relaypath::P2pFailure::None;
-        return m_P2pQuality.Failure();
+        return m_P2pQuality.Failure(NowMillis());
     }
 
-    void OsmiumTransport::RecordVideoPing(uint64_t sentUs, uint64_t videoMs)
+    void OsmiumTransport::RecordVideoPing(uint64_t sentUs, uint32_t completedFrames)
     {
         if (!m_P2pQuality.Enabled()) return;
         std::lock_guard<std::mutex> lock(m_RecvCryptoMutex);
@@ -2884,7 +2885,7 @@ namespace osmium
             return;
         }
         m_P2pQuality.Ping(sentUs, NowMillis(), m_RecvPacketCount.load(std::memory_order_relaxed),
-            m_LostPacketCount.load(std::memory_order_relaxed), videoMs, m_FirstRecvSeq, m_MaxRecvSeq, m_RecvWindowMask);
+            m_LostPacketCount.load(std::memory_order_relaxed), completedFrames, m_FirstRecvSeq, m_MaxRecvSeq, m_RecvWindowMask);
     }
 
     bool OsmiumTransport::RecordPongRtt(uint64_t sentAtUs, uint64_t receivedAtUs, uint8_t flags, uint16_t progress)
@@ -2989,6 +2990,7 @@ namespace osmium
         m_RecentReceivedSamples.store(m_WinRecv + m_PrevWinRecv, std::memory_order_relaxed);
         m_RecentLossX100.store(pctX100, std::memory_order_relaxed);
         m_RecentLossSampleMs.store(nowMs, std::memory_order_release);
+        if (newlyLost) m_LastPacketLossMs.store(nowMs, std::memory_order_release);
         return true;
     }
 
@@ -4506,8 +4508,8 @@ namespace osmium
 
     bool OsmiumTransport::HasSevereDirectLoss(uint64_t now, bool ipv6) const
     {
-        const auto lossSample = m_RecentLossSampleMs.load(std::memory_order_acquire);
-        return relaypath::SevereDirectLoss(now, lossSample, GetRecentLossPercentX100(),
+        const auto lastLoss = m_LastPacketLossMs.load(std::memory_order_acquire);
+        return relaypath::SevereDirectLoss(now, lastLoss, GetRecentLossPercentX100(),
             m_RecentReceivedSamples.load(std::memory_order_relaxed), ipv6,
             m_VideoReassemblyStalled.load(std::memory_order_relaxed));
     }
@@ -4596,7 +4598,7 @@ namespace osmium
         if (needRecovery && !waitingForIpv4 && GetTransportRoute() == static_cast<int32_t>(route) &&
             m_AutomaticRelayFallback.load(std::memory_order_acquire))
         {
-            if (!TryReturnToRelay())
+            if (!TryReturnToRelay() && (silent || sustainedLoss))
             {
                 m_VideoRelayRecoveryForSilence.store(silent, std::memory_order_relaxed);
                 m_VideoRelayRecoveryRoute.store(static_cast<int32_t>(route), std::memory_order_release);

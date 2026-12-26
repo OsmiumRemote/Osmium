@@ -145,9 +145,9 @@ namespace osmium
             m_LastRttMs.store(rttMs, std::memory_order_relaxed);
             m_RttSampleSeq.fetch_add(1, std::memory_order_release);
         }
-        bool RecordPongRtt(uint64_t sentAtUs, uint64_t receivedAtUs, uint8_t flags = 0, uint16_t progress = 0);
+        bool RecordPongRtt(uint64_t sentAtUs, uint64_t receivedAtUs, uint8_t flags, uint16_t progress);
         void ConfigureMainlandP2p(int hint) { m_P2pQuality.Configure(hint); }
-        void RecordVideoPing(uint64_t sentUs, uint64_t videoMs);
+        void RecordVideoPing(uint64_t sentUs, uint32_t completedFrames);
         relaypath::P2pFailure MainlandP2pFailure() const;
 
         uint32_t GetLastRttMs() const { return m_LastRttMs.load(std::memory_order_relaxed); }
@@ -318,6 +318,7 @@ namespace osmium
         std::atomic<uint32_t> m_RecentLossX100{0};
         std::atomic<uint64_t> m_RecentReceivedSamples{0};
         std::atomic<uint64_t> m_RecentLossSampleMs{0};
+        std::atomic<uint64_t> m_LastPacketLossMs{0};
         std::atomic<uint64_t> m_RecvPacketCount{0};
         std::atomic<uint64_t> m_LostPacketCount{0};
         std::atomic<uint64_t> m_UdpTxDatagrams{0};

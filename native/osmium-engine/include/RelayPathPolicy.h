@@ -44,11 +44,12 @@ namespace osmium::relaypath
         return lastSample != 0 && now >= lastSample && now - lastSample < 1800 && receivedSamples >= minimumSamples;
     }
 
-    inline bool SevereDirectLoss(uint64_t now, uint64_t lastSample, uint32_t lossX100,
+    inline bool SevereDirectLoss(uint64_t now, uint64_t lastLoss, uint32_t lossX100,
                                  uint64_t receivedSamples, bool ipv6, bool videoAssemblyStalled)
     {
         return lossX100 >= (ipv6 ? 1500U : 2500U) &&
-            HasFreshLossSample(now, lastSample, receivedSamples, videoAssemblyStalled ? 6 : 24);
+            lastLoss != 0 && now >= lastLoss && now - lastLoss < 750 &&
+            receivedSamples >= (videoAssemblyStalled ? 6U : 24U);
     }
 
     inline bool IdleDirectKeepaliveDue(uint64_t now, uint64_t lastSend, uint64_t lastAttempt)

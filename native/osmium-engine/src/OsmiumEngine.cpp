@@ -6196,9 +6196,8 @@ namespace
         uint64_t lastStalePurgeMs = NowMillis();
         uint64_t lastKeyNackCheckMs = lastStalePurgeMs;
         uint64_t lastStaleKeyLogMs = 0;
-        uint64_t lastPingMs = 0;
+        relaypath::VideoPingSampler videoPing;
         uint64_t lastMuxAudioPingMs = 0;
-        uint64_t lastReportedRttSeq = 0;
         auto lastTransportRoute = ctx->transport->GetTransportRoute();
         std::vector<uint8_t> plain;
 
@@ -6212,27 +6211,10 @@ namespace
                     SendReliableIdrRequest(ctx->transport);
             }
             uint64_t preNowMs = NowMillis();
-            if (preNowMs - lastPingMs >= osmium::relaypath::P2pPathQuality::kPingIntervalMs)
+            if (videoPing.Due(preNowMs))
             {
                 if (ctx->micDeadlineMs.load()) UpdateClientMic(ctx);
-                lastPingMs = preNowMs;
-                const uint32_t lossX100 = (std::max)(0, ctx->transport->GetCongestionFeedbackLossX100());
-                const uint8_t lossSteps = static_cast<uint8_t>(std::min<uint32_t>(63U, (lossX100 + 19U) / 20U));
-                const uint64_t curRttSeq = ctx->transport->GetRttSampleSeq();
-                const uint32_t rttMs = ctx->transport->GetLastRttMs();
-                const bool freshRtt = rttMs > 0 && curRttSeq != lastReportedRttSeq;
-                lastReportedRttSeq = curRttSeq;
-                proto::PingPongPayload ping{};
-                if (freshRtt || lossSteps > 0)
-                {
-                    ping.hdr.flags = proto::kPingFlagHasTelemetry | static_cast<uint8_t>(lossSteps << 1);
-                    ping.hdr.reserved = freshRtt
-                                            ? static_cast<uint16_t>(std::min(rttMs, 65535U))
-                                            : 0U;
-                }
-                ping.timestampUs = NowMicros();
-                ctx->transport->SendEncrypted(proto::AppPacketType::Ping, &ping, sizeof(ping));
-                ctx->transport->RecordVideoPing(ping.timestampUs, ctx->lastRecvVideoChunkMs.load(std::memory_order_relaxed));
+                videoPing.Send(*ctx->transport, preNowMs, NowMicros(), ctx->receivedFrames.load(std::memory_order_relaxed));
                 SendCursorImageState(ctx, cursorImages.GetReceivedRevision());
             }
 
@@ -9522,23 +9504,14 @@ OSMIUM_API int32_t Osmium_RunClientSession(
         uint64_t lastStalePurgeMs = NowMillis();
         uint64_t lastKeyNackCheckMs = lastStalePurgeMs;
         uint64_t lastAudioFeedbackMs = 0;
-        uint64_t lastPingMs = 0;
+        relaypath::VideoPingSampler videoPing;
         std::vector<uint8_t> plain;
 
         while (!recvStop.load() && !g_ClientStopRequested.load())
         {
             uint64_t preNowMs = NowMillis();
-            if (preNowMs - lastPingMs >= 250ULL)
-            {
-                lastPingMs = preNowMs;
-                const uint32_t lossX100 = (std::max)(0, t->GetCongestionFeedbackLossX100());
-                const uint8_t lossSteps = static_cast<uint8_t>(std::min<uint32_t>(63U, (lossX100 + 19U) / 20U));
-                proto::PingPongPayload ping{};
-                ping.hdr.flags = proto::kPingFlagHasTelemetry | static_cast<uint8_t>(lossSteps << 1);
-                ping.hdr.reserved = static_cast<uint16_t>(std::min<uint32_t>(65535U, t->GetLastRttMs()));
-                ping.timestampUs = NowMicros();
-                t->SendEncrypted(proto::AppPacketType::Ping, &ping, sizeof(ping));
-            }
+            if (videoPing.Due(preNowMs))
+                videoPing.Send(*t, preNowMs, NowMicros(), receivedFrames.load(std::memory_order_relaxed));
 
             if (preNowMs - lastAudioFeedbackMs >= 300ULL)
             {
@@ -9677,7 +9650,7 @@ OSMIUM_API int32_t Osmium_RunClientSession(
             {
                 const auto* pong = reinterpret_cast<const proto::PingPongPayload*>(plain.data());
                 const uint64_t nowUs = NowMicros();
-                if (t->RecordPongRtt(pong->timestampUs, nowUs))
+                if (t->RecordPongRtt(pong->timestampUs, nowUs, pong->hdr.flags, pong->hdr.reserved))
                 {
                     const uint64_t rttUs = nowUs - pong->timestampUs;
                     if (pong->hostTimeUs > 0)

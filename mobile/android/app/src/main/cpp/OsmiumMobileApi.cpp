@@ -291,7 +291,7 @@ namespace
             {
                 return;
             }
-            const uint64_t rttMs = transport ? static_cast<uint64_t>(transport->GetRttMs()) : 0ULL;
+            const uint64_t rttMs = transport ? static_cast<uint64_t>(transport->GetLastRttMs()) : 0ULL;
             uint64_t effectiveGap = minGapMs;
             if (minGapMs > 0)
             {
@@ -374,9 +374,8 @@ namespace
     void RecvLoop(MobileSessionContext* ctx)
     {
         RaiseThreadPriority(-10);
-        uint64_t lastPingMs = 0;
+        osmium::relaypath::VideoPingSampler videoPing;
         uint64_t lastMuxAudioPingMs = 0;
-        uint64_t lastReportedRttSeq = 0;
         uint64_t lastStatsMs = MobileTransport::NowMillis();
         uint64_t lastStalePurgeMs = lastStatsMs;
         uint64_t lastKeyNackCheckMs = lastStatsMs;
@@ -402,7 +401,7 @@ namespace
                 lastKeyNackCheckMs = nowMs;
                 osmium::proto::VideoKeyChunkNackPayload nack{};
                 bool firstAttempt = false;
-                const uint32_t rttMs = ctx->transport->GetRttMs();
+                const uint32_t rttMs = ctx->transport->GetLastRttMs();
                 const bool lan = ctx->transport->GetRoute() == static_cast<int32_t>(TransportRoute::LanIPv4);
                 const size_t nackBytes = ctx->reassembler.CollectKeyframeNack(nowMs, rttMs, nack, firstAttempt, lan);
                 if (nackBytes > 0)
@@ -419,30 +418,9 @@ namespace
                 }
             }
 
-            // Send Ping every 250ms; only attach RTT when a fresh Pong updated it so
-            // transient Wi-Fi stalls are never echoed multiple times to Host congestion control.
-            if (nowMs - lastPingMs >= osmium::relaypath::P2pPathQuality::kPingIntervalMs)
-            {
-                const uint32_t lossX100 = (std::max)(0, ctx->transport->GetCongestionFeedbackLossX100());
-                const uint8_t lossSteps = static_cast<uint8_t>(std::min<uint32_t>(63U, (lossX100 + 19U) / 20U));
-                const uint64_t rttSeq = ctx->transport->GetRttSampleSeq();
-                const uint32_t rttMs = ctx->transport->GetRttMs();
-                const bool hasFreshRtt = rttMs != 0 && rttSeq != lastReportedRttSeq;
-                lastReportedRttSeq = rttSeq;
-                osmium::proto::PingPongPayload ping{};
-                ping.hdr.type = static_cast<uint8_t>(osmium::proto::AppPacketType::Ping);
-                if (hasFreshRtt || lossSteps > 0)
-                {
-                    ping.hdr.flags = osmium::proto::kPingFlagHasTelemetry | static_cast<uint8_t>(lossSteps << 1);
-                    ping.hdr.reserved = hasFreshRtt
-                        ? static_cast<uint16_t>(std::min(rttMs, 65535U))
-                        : 0;
-                }
-                ping.timestampUs = MobileTransport::NowMicros();
-                ctx->transport->SendEncrypted(osmium::proto::AppPacketType::Ping, &ping, sizeof(ping));
-                ctx->transport->RecordVideoPing(ping.timestampUs, ctx->lastVideoChunkMs.load(std::memory_order_relaxed));
-                lastPingMs = nowMs;
-            }
+            if (videoPing.Due(nowMs))
+                videoPing.Send(*ctx->transport, nowMs, MobileTransport::NowMicros(),
+                               ctx->receivedFrames.load(std::memory_order_relaxed));
 
             if (!ctx->audioTransport.load(std::memory_order_acquire) &&
                 nowMs - lastMuxAudioPingMs >= 300ULL)
@@ -497,7 +475,7 @@ namespace
             if (nowMs - lastStalePurgeMs >= 40ULL)
             {
                 lastStalePurgeMs = nowMs;
-                if (ctx->reassembler.PurgeStale(nowMs, ctx->transport->GetRttMs()))
+                if (ctx->reassembler.PurgeStale(nowMs, ctx->transport->GetLastRttMs()))
                 {
                     ctx->droppedFrames.fetch_add(1, std::memory_order_relaxed);
                 }
@@ -910,7 +888,7 @@ namespace
             uint32_t queuedHead = 0;
             uint64_t queueSpanMs = 0;
             uint32_t gateDropped = 0;
-            const uint64_t rttMs = static_cast<uint64_t>(ctx->transport->GetRttMs());
+            const uint64_t rttMs = static_cast<uint64_t>(ctx->transport->GetLastRttMs());
             const uint64_t reorderGraceMs =
                 std::clamp<uint64_t>(rttMs / 2ULL + 25ULL, 25ULL, 140ULL);
             const int waitMs = ctx->decoder.HasInFlightFrames() ? pendingPollMs : 30;
@@ -1713,7 +1691,7 @@ extern "C"
         auto* ctx = static_cast<MobileSessionContext*>(session);
         std::memset(outStats, 0, sizeof(*outStats));
         outStats->fps = ctx->fps.load(std::memory_order_relaxed);
-        outStats->rttMs = ctx->transport ? ctx->transport->GetRttMs() : 0;
+        outStats->rttMs = ctx->transport ? ctx->transport->GetLastRttMs() : 0;
         outStats->bitrateKbps = ctx->bitrateKbps.load(std::memory_order_relaxed);
         outStats->packetLossPercentX100 = ctx->transport ? ctx->transport->GetPacketLossPercentX100() : 0;
         outStats->decodeTimeUs = ctx->decodeTimeUs.load(std::memory_order_relaxed);

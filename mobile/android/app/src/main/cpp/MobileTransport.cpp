@@ -2473,6 +2473,7 @@ namespace osmium::mobile
         m_RecentLossX100.store(0, std::memory_order_relaxed);
         m_RecentReceivedSamples.store(0, std::memory_order_relaxed);
         m_RecentLossSampleMs.store(0, std::memory_order_relaxed);
+        m_LastPacketLossMs.store(0, std::memory_order_relaxed);
         m_RttMs.store(0, std::memory_order_relaxed);
         m_P2pQuality.Reset();
         m_MediaPathChangedAtUs = NowMicros();
@@ -2485,10 +2486,10 @@ namespace osmium::mobile
         if (GetRoute() != static_cast<int32_t>(TransportRoute::P2pIPv4) ||
             !m_AutomaticRelayFallback.load(std::memory_order_acquire) || !IsEncryptionEnabled() ||
             (GetPeerCaps() & proto::kPeerCapDirectRecovery) == 0) return relaypath::P2pFailure::None;
-        return m_P2pQuality.Failure();
+        return m_P2pQuality.Failure(NowMillis());
     }
 
-    void MobileTransport::RecordVideoPing(uint64_t sentUs, uint64_t videoMs)
+    void MobileTransport::RecordVideoPing(uint64_t sentUs, uint32_t completedFrames)
     {
         if (!m_P2pQuality.Enabled()) return;
         std::lock_guard<std::mutex> lock(m_RecvCryptoMutex);
@@ -2500,7 +2501,7 @@ namespace osmium::mobile
             return;
         }
         m_P2pQuality.Ping(sentUs, NowMillis(), m_RecvPacketCount.load(std::memory_order_relaxed),
-            m_LostPacketCount.load(std::memory_order_relaxed), videoMs, m_FirstRecvSeq, m_MaxRecvSeq, m_RecvWindowMask);
+            m_LostPacketCount.load(std::memory_order_relaxed), completedFrames, m_FirstRecvSeq, m_MaxRecvSeq, m_RecvWindowMask);
     }
 
     bool MobileTransport::RecordPongRtt(uint64_t sentAtUs, uint64_t receivedAtUs, uint8_t flags, uint16_t progress)
@@ -2599,6 +2600,7 @@ namespace osmium::mobile
         m_RecentReceivedSamples.store(m_WinRecv + m_PrevWinRecv, std::memory_order_relaxed);
         m_RecentLossX100.store(pctX100, std::memory_order_relaxed);
         m_RecentLossSampleMs.store(nowMs, std::memory_order_release);
+        if (newlyLost) m_LastPacketLossMs.store(nowMs, std::memory_order_release);
         return true;
     }
 
@@ -3483,8 +3485,8 @@ namespace osmium::mobile
         const auto lastRx = m_LastAuthRxMs.load(std::memory_order_relaxed);
         const auto now = NowMillis();
         const bool silent = relaypath::DirectUnreachable(now, lastRx, relaypath::kVideoRecoverySilenceMs);
-        const auto lossSample = m_RecentLossSampleMs.load(std::memory_order_acquire);
-        const bool severeLoss = relaypath::SevereDirectLoss(now, lossSample, GetPacketLossPercentX100(),
+        const auto lastLoss = m_LastPacketLossMs.load(std::memory_order_acquire);
+        const bool severeLoss = relaypath::SevereDirectLoss(now, lastLoss, GetPacketLossPercentX100(),
             m_RecentReceivedSamples.load(std::memory_order_relaxed), route == TransportRoute::PublicIPv6,
             IsVideoReassemblyStalled());
         std::lock_guard<std::mutex> lock(m_UpgradeMutex);
@@ -3805,11 +3807,14 @@ namespace osmium::mobile
         if (promotedAt == 0 || m_RelayMode.load(std::memory_order_acquire) ||
             !m_AutomaticRelayFallback.load(std::memory_order_acquire)) return;
 
-        const auto lastDirect = m_LastAuthRxMs.load(std::memory_order_relaxed);
+        if ((GetPeerCaps() & proto::kPeerCapDirectRecovery) != 0)
+        {
+            if (GetRoute() == static_cast<int32_t>(TransportRoute::P2pIPv4) && m_P2pQuality.Enabled()) return;
 #if defined(__ANDROID__) || defined(OSMIUM_IOS_CLIENT) || defined(OSMIUM_OHOS_CLIENT)
-        if ((GetPeerCaps() & proto::kPeerCapDirectRecovery) != 0 &&
-            (ManagesDirectRecovery() || m_ReceivingVideo.load(std::memory_order_relaxed))) return;
+            if (ManagesDirectRecovery() || m_ReceivingVideo.load(std::memory_order_relaxed)) return;
 #endif
+        }
+        const auto lastDirect = m_LastAuthRxMs.load(std::memory_order_relaxed);
         const bool shouldReturn = m_DirectHealth.ShouldReturn(now, promotedAt, lastDirect, m_LastStandbyRxMs,
             (std::max)(0, GetCongestionFeedbackLossX100()),
             m_VideoReassemblyStalled.load(std::memory_order_relaxed));

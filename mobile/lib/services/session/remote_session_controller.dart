@@ -1793,7 +1793,7 @@ class RemoteSessionController extends ChangeNotifier {
       _mainlandP2pTimer = engine.mainlandP2pMonitor?.watch(
         transport,
         active: () => !aborted() && _transportHandle == transport && _sessionHandle != null &&
-            _recovery.visible && _canRecoverDirectVideo(_stats),
+            _canRecoverDirectVideo(_stats),
         recover: (reason, stillNeeded) => _switchVideoRelay(
           true,
           recovery: (reason: 'p2p_${reason.name}', stillNeeded: stillNeeded),
@@ -2032,25 +2032,20 @@ class RemoteSessionController extends ChangeNotifier {
     RelayWaitSink? progress,
   }) async {
     _videoCommunityRelay?.close();
-    var opened = false;
     final connection = _videoCommunityRelay = CommunityRelayConnection(
       signaling,
-      (offer, cancelled, lost, commit) async {
-        final connected = await _connectCloudRelay(
-          sessionId: route.sessionId,
-          relayPath: offer.relayPath,
-          relayToken: offer.relayToken,
-          sessionToken: sessionToken,
-          aborted: () => aborted() || cancelled(),
-          connectionLost: lost,
-          allocation: offer,
-          commit: commit,
-          requirePeerReady: liveSwitch,
-          canOpen: opened ? null : canOpen,
-        );
-        if (connected) opened = true;
-        return connected;
-      },
+      (offer, cancelled, lost, commit, beforeProof) => _connectCloudRelay(
+        sessionId: route.sessionId,
+        relayPath: offer.relayPath,
+        relayToken: offer.relayToken,
+        sessionToken: sessionToken,
+        aborted: () => aborted() || cancelled(),
+        connectionLost: lost,
+        allocation: offer,
+        commit: commit,
+        requirePeerReady: liveSwitch,
+        beforeProof: beforeProof,
+      ),
       (defer) {
         _relayPumpTimer?.cancel();
         _relayPumpTimer = null;
@@ -2062,17 +2057,7 @@ class RemoteSessionController extends ChangeNotifier {
         closeRelaySocket(socket, defer);
       },
     );
-    final admissionCheck = canOpen == null
-        ? null
-        : Timer.periodic(const Duration(milliseconds: 250), (_) {
-            if (!_isVideoOnRelay && !canOpen()) connection.close();
-          });
-    final bool connected;
-    try {
-      connected = await connection.start(route, progress: progress);
-    } finally {
-      admissionCheck?.cancel();
-    }
+    final connected = await connection.start(route, progress: progress, canOpen: canOpen);
     if (!connected && identical(_videoCommunityRelay, connection)) {
       _videoCommunityRelay = null;
       connection.close();
@@ -2305,12 +2290,12 @@ class RemoteSessionController extends ChangeNotifier {
     CommitRelay? commit,
     RelayWaitSink? progress,
     bool requirePeerReady = false,
-    bool Function()? canOpen,
+    bool Function()? beforeProof,
   }) async {
     Uri? relayUri;
     HttpsChannel? opened;
     try {
-      if (aborted() || canOpen?.call() == false) return false;
+      if (aborted()) return false;
       final targetUri = relayUri = _buildRelayUri(
         relayPath: relayPath,
         sessionId: sessionId,
@@ -2323,7 +2308,7 @@ class RemoteSessionController extends ChangeNotifier {
       final ws = allocation != null || progress == null
           ? await openHttpsRelay(targetUri, allocation?.node?.address, openSocket, headers)
           : await openRelaySocket(openSocket(), progress: progress);
-      if (aborted() || canOpen?.call() == false || _transportHandle == null) {
+      if (aborted() || _transportHandle == null) {
         await ws.close();
         return false;
       }
@@ -2335,7 +2320,7 @@ class RemoteSessionController extends ChangeNotifier {
       var socketBound = false;
       bool bindNative() {
         if (socketBound) return true;
-        if (aborted() || canOpen?.call() == false) return false;
+        if (aborted()) return false;
         if ((!_relayBound.contains(transportAddr) ||
                 (commit == null && requirePeerReady) ||
                 _isVideoOnRelay) &&
@@ -2354,6 +2339,7 @@ class RemoteSessionController extends ChangeNotifier {
 
       final inbound = await openRelayInbound(
         signaling, ws, allocation,
+        beforeProof: () => !aborted() && (beforeProof?.call() ?? true),
         commit: commit == null ? null : () => commit(
           () => !aborted() && ws.readyState == HttpsChannel.open && bindNative(),
         ),
@@ -2521,6 +2507,7 @@ class RemoteSessionController extends ChangeNotifier {
         _relayWs = null;
         unawaited(opened.close());
       }
+      if (aborted()) return false;
       _relayStage = 'ws';
       _logRelayFailure('connect', relayUri, sessionId, e);
       return false;
@@ -2631,6 +2618,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   bool _canRecoverDirectVideo(SessionStatsSnapshot stats) =>
       _phase == SessionPhase.streaming &&
+      _recovery.visible &&
       !_relayPreferred &&
       _settings.automaticRelayFallback &&
       _settings.connectionMode == RemoteConnectionMode.auto &&
