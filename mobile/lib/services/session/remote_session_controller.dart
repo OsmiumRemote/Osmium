@@ -379,6 +379,8 @@ class RemoteSessionController extends ChangeNotifier {
   SessionPhase _phase = SessionPhase.idle;
   SessionPhase get phase => _phase;
   SessionDebugLog? _sessionDebugLog;
+  int? _debugConnectionId;
+  int _debugAttemptNumber = 0;
 
   String _statusText = '';
   String get statusText =>
@@ -807,6 +809,8 @@ class RemoteSessionController extends ChangeNotifier {
 
   Future<void> connect(SessionConnectRequest req, {required String ltoken}) {
     _recovery.reset();
+    _debugConnectionId = null;
+    _debugAttemptNumber = 0;
     _resumeAttempts = 0;
     _resumeMappings = const [];
     if (Platform.isAndroid || isHarmonyOS) {
@@ -847,9 +851,14 @@ class RemoteSessionController extends ChangeNotifier {
     final automaticVideoRecovery =
         engine.supportsDirectRecovery && connectionMode == RemoteConnectionMode.auto;
     if (_settings.sessionDebugLogging) {
-      _sessionDebugLog = SessionDebugLog()
+      final log = SessionDebugLog();
+      _debugConnectionId ??= log.attemptId;
+      _sessionDebugLog = log
         ..record('session_started', {
-          'schema': 1,
+          'schema': 2,
+          'connectionId': _debugConnectionId,
+          'attemptNumber': ++_debugAttemptNumber,
+          'recovering': _recovery.active,
           'platform': Platform.operatingSystem,
           'connectionMode': connectionMode.name,
           'automaticRelayFallback': _settings.automaticRelayFallback,
@@ -3773,6 +3782,12 @@ class RemoteSessionController extends ChangeNotifier {
   void applySettings(OsmiumSettings next) {
     final previous = _settings;
     _settings = next;
+    if (previous.sessionDebugLogging && !next.sessionDebugLogging) {
+      final log = _sessionDebugLog;
+      _sessionDebugLog = null;
+      log?.record('session_closed', {'phase': _phase.name, 'loggingDisabled': true});
+      unawaited(log?.close());
+    }
     if (previous.enableAudio != next.enableAudio && _sessionHandle != null) {
       engine.setAudioMute(_sessionHandle, audioMuted);
     }

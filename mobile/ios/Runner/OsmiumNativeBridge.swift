@@ -318,18 +318,15 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
   }
 
   private func shareSessionDebugLog(_ name: String) -> Bool {
-    guard name.range(of: #"^osmium-session-[0-9]{1,18}\.log$"#, options: .regularExpression) != nil,
+    guard name.range(of: #"\Aosmium-(?:session|export)-[0-9]{1,18}\.log\z"#, options: .regularExpression) != nil,
           let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
           let root = inputEvents.bridge.scene?.windows.first(where: \.isKeyWindow)?.rootViewController
     else { return false }
 
-    let directory = documents.appendingPathComponent("session-logs", isDirectory: true)
-      .resolvingSymlinksInPath()
-    let file = directory.appendingPathComponent(name).resolvingSymlinksInPath()
-    var isDirectory: ObjCBool = false
-    guard file.deletingLastPathComponent().path == directory.path,
-          FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory),
-          !isDirectory.boolValue
+    let directory = documents.resolvingSymlinksInPath().appendingPathComponent("session-logs", isDirectory: true)
+    let file = directory.appendingPathComponent(name)
+    guard file.resolvingSymlinksInPath().path == file.path,
+          (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     else { return false }
 
     var presenter = root
