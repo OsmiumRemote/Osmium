@@ -390,7 +390,12 @@ namespace
         uint8_t colorFlags = 0;
         bool updated = false;
         bool privacyActive = false;
+        bool prefetchedGdi = false;
         uint64_t captureTimeUs = 0;
+        uint64_t captureStartUs = 0;
+        uint64_t captureEndUs = 0;
+        uint64_t encodeStartUs = 0;
+        uint64_t preparedUs = 0;
         uint64_t encodedUs = 0;
         std::vector<EncodedPacket> packets;
     };
@@ -413,6 +418,7 @@ namespace
 
     struct HostSessionContext
     {
+        const uint64_t sessionStartUs = NowMicros();
         OsmiumTransport* transport = nullptr;
         std::atomic<OsmiumTransport*> audioTransport{nullptr};
         std::mutex audioAttachMutex;
@@ -2103,6 +2109,8 @@ namespace
 
             const uint32_t firstFrameId = ctx->frameIdCounter.load();
             bool sentAnyPacket = false;
+            uint64_t firstFrameSentUs = 0;
+            uint64_t firstChunkSentUs = 0;
             for (const auto& ep : job.packets)
             {
                 if (!OnPath(job)) break;
@@ -2206,7 +2214,10 @@ namespace
                         memcpy(chunkBuf.data() + sizeof(proto::VideoChunkHeader), payload.data() + offset,
                                sliceLen);
 
-                        if (!SendPacket(job, proto::AppPacketType::VideoChunk) && isRelayRoute)
+                        const bool accepted = SendPacket(job, proto::AppPacketType::VideoChunk);
+                        if (accepted && ci == 0 && waitingForPipelineKeyframe && !firstFrameLogged)
+                            firstChunkSentUs = NowMicros();
+                        if (!accepted && isRelayRoute)
                         {
                             waitingForPipelineKeyframe = true;
                             ctx->idrRecoveryPending.store(true, std::memory_order_release);
@@ -2223,7 +2234,12 @@ namespace
                     }
                     if (waitingForPipelineKeyframe && failures == failuresBeforePass &&
                         OnPath(job))
+                    {
                         waitingForPipelineKeyframe = false;
+                        // All data chunks were accepted. Exclude optional parity
+                        // and redundant passes from time to the first keyframe.
+                        if (!firstFrameLogged && !firstFrameSentUs) firstFrameSentUs = NowMicros();
+                    }
 
                     size_t pi = 0;
                     for (const auto& blk : fecPlan.blocks)
@@ -2307,6 +2323,23 @@ namespace
                     }
                 }
                 sentAnyPacket = true;
+            }
+            if (firstFrameSentUs)
+            {
+                firstFrameLogged = true;
+                OSM_LOG_INFO("Host first keyframe sent (sessionMs=%.2f captureMs=%.2f handoffMs=%.2f "
+                             "encodeMs=%.2f queueMs=%.2f sendMs=%.2f captureToSendMs=%.2f "
+                             "firstChunkMs=%.2f prepareMs=%.2f codecMs=%.2f prefetchedGdi=%d)",
+                             (firstFrameSentUs - ctx->sessionStartUs) / 1000.0,
+                             (job.captureEndUs - job.captureStartUs) / 1000.0,
+                             (job.encodeStartUs - job.captureEndUs) / 1000.0,
+                             (job.encodedUs - job.encodeStartUs) / 1000.0,
+                             (sendStartUs - job.encodedUs) / 1000.0,
+                             (firstFrameSentUs - sendStartUs) / 1000.0,
+                             (firstFrameSentUs - job.captureStartUs) / 1000.0,
+                             firstChunkSentUs ? (firstChunkSentUs - ctx->sessionStartUs) / 1000.0 : -1.0,
+                             (job.preparedUs - job.encodeStartUs) / 1000.0,
+                             (job.encodedUs - job.preparedUs) / 1000.0, job.prefetchedGdi ? 1 : 0);
             }
             if (sentAnyPacket)
             {
@@ -2454,6 +2487,7 @@ namespace
 
         HostSessionContext* ctx;
         bool waitingForPipelineKeyframe = true;
+        bool firstFrameLogged = false;
         uint64_t lastRelayResyncMs = 0;
         uint32_t failures = 0;
         ScopedHighResTimer timer;
@@ -2534,9 +2568,11 @@ namespace
             completion.updated = frame.updated;
             completion.pq = frame.isHdr10Pq;
             completion.startedUs = NowMicros();
+            job.encodeStartUs = completion.startedUs;
             const bool ready = worker->codec.PrepareFrame(frame.pixels.data(), frame.stride, inputFormat,
                                                           frame.pixelRevision, frame.yuv420Texture.Get());
             completion.preparedUs = NowMicros();
+            job.preparedUs = completion.preparedUs;
             if (!ready)
             {
                 completion.encodedUs = completion.preparedUs;
@@ -2651,6 +2687,7 @@ namespace
 
     void HostVideoLoop(HostSessionContext* ctx)
     {
+        const uint64_t videoThreadStartUs = NowMicros();
         HostVideoProgress::Scope videoThread(ctx->videoLoopProgress, "startup");
         ScopedHighResTimer hiResTimer;
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
@@ -2802,6 +2839,7 @@ namespace
             attemptedVirtualName = sessionVirtualSelected ? targetDeviceName : std::wstring{};
             attemptedDesktopPair = false;
 
+            const auto captureInitUs = NowMicros();
             const bool displayChanged =
                 dispIdx != ctx->capture.GetDisplayIndex() || targetDeviceName != captureTargetName;
             if (forceInitCapture || displayChanged || desktopPairRequested != ctx->capture.IsDesktopPair())
@@ -2856,6 +2894,7 @@ namespace
                 ctx->injector.SetTargetDisplayRect(ctx->capture.GetDesktopRect());
                 ctx->textFocus.SetDisplayRect(ctx->capture.GetDesktopRect());
             }
+            const auto captureReadyUs = NowMicros();
             attemptedDesktopPair = ctx->capture.IsDesktopPair();
             if (mirror && mirror->Selected(dispIdx) && !ctx->capture.HasDesktopDuplication())
             {
@@ -3031,6 +3070,14 @@ namespace
                 OSM_LOG_INFO("Using CPU H.264 after NVENC stalled on system-memory input");
                 return true;
             };
+            // When desktop duplication is explicitly unsupported, GDI can
+            // read the initial SDR frame while the codec opens its own device.
+            // Do not move encoder/COM setup or any DXGI calls to that worker.
+            std::jthread initialGdi;
+            if (pipelineGeneration == 1 && physicalDisplay && !sessionVirtualSelected && !desktopPairRequested &&
+                !settings.hdr && (!mirror || !mirror->Active()) && !ctx->stopFlag.load())
+                initialGdi = ctx->capture.BeginInitialGdiFrame(ctx->privacyScreen.ActiveFlag());
+            const auto encoderStartUs = NowMicros();
             if (pipeline.systemNvencBlocked && ctx->config.encoderPreference != 1) opened = openSafeEncoder();
             if (!opened) opened = openEncoder(tryHdr);
             if (tryHdr && !opened)
@@ -3043,6 +3090,19 @@ namespace
             {
                 pipeline.systemNvencBlocked = true;
                 opened = openSafeEncoder();
+            }
+            if (pipelineGeneration == 1)
+            {
+                const auto encoderReadyUs = NowMicros();
+                const bool prefetched = initialGdi.joinable();
+                if (prefetched) initialGdi.join();
+                OSM_LOG_INFO("Host video startup (videoThreadMs=%.2f captureInitMs=%.2f preEncoderMs=%.2f "
+                             "encoderOpenMs=%.2f gdiStarted=%d gdiJoinMs=%.2f)",
+                             (videoThreadStartUs - ctx->sessionStartUs) / 1000.0,
+                             (captureReadyUs - captureInitUs) / 1000.0,
+                             (encoderStartUs - ctx->sessionStartUs) / 1000.0,
+                             (encoderReadyUs - encoderStartUs) / 1000.0, prefetched ? 1 : 0,
+                             (NowMicros() - encoderReadyUs) / 1000.0);
             }
             if (!opened)
             {
@@ -4333,6 +4393,9 @@ namespace
                     job.updated = capFrame.updated;
                     job.privacyActive = privacyActive;
                     job.captureTimeUs = capFrame.captureTimeUs;
+                    job.prefetchedGdi = capFrame.prefetchedUs != 0;
+                    job.captureStartUs = job.prefetchedGdi ? capFrame.captureTimeUs : captureStartUs;
+                    job.captureEndUs = job.prefetchedGdi ? capFrame.prefetchedUs : captureEndUs;
                     if (capFrame.isHdr10Pq) job.colorFlags |= proto::kVideoFlagHdr;
                     if (ctx->Encoder().IsYuv444Active()) job.colorFlags |= proto::kVideoFlagYuv444;
                     if (ctx->capture.IsDesktopPair()) job.colorFlags |= proto::kVideoFlagDesktopPair;

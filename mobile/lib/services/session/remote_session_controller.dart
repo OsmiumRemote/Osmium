@@ -48,6 +48,21 @@ const _videoRecoveryLossMs = 2000;
 const _verifiedIpv4StandbyGraceMs = 750;
 const _videoRelayRetryMs = 4000;
 
+Map<String, int> firstFrameTimings(Uint8List payload) {
+  if (payload.length != 16 && payload.length != 32) return const {};
+  final data = ByteData.sublistView(payload);
+  const keys = [
+    'videoChunkMs', 'keyframeMs', 'decodeStartMs', 'renderMs',
+    'codecCreateMs', 'codecCreatedMs', 'codecReadyMs', 'firstInputMs',
+  ];
+  final timings = <String, int>{};
+  for (var i = 0; i < payload.length ~/ 4; i++) {
+    final value = data.getUint32(i * 4, Endian.host);
+    if (value != 0xffffffff) timings[keys[i]] = value;
+  }
+  return timings;
+}
+
 typedef DisplaySwitchState = ({int target, bool ready, Offset? entrySide});
 
 enum SessionPhase {
@@ -1824,12 +1839,22 @@ class RemoteSessionController extends ChangeNotifier {
     }
     if (usedRelay) _watchVideoRoute(epoch, _transportHandle!);
 
-    final source = await clipboardSource;
+    // Use the preloaded clipboard UUID if already available, but never wait
+    // on a filesystem lock before listening for the first video frame.
+    final source = await clipboardSource.timeout(Duration.zero, onTimeout: () => null);
     if (aborted()) return;
     _setupRuntimePipelines(
       allowAutomaticVideoRecovery: automaticVideoRecovery,
       clipboardSource: source,
     );
+    if (source == null) {
+      final peer = _auxChannel;
+      unawaited(clipboardSource.then((value) {
+        if (value == null || aborted() || peer == null || !identical(peer, _auxChannel)) return;
+        peer.attachClipboardSource(value);
+        _sendAuxFeatureConfig();
+      }));
+    }
 
     unawaited(
       _applyStreamOrientation(
@@ -2765,6 +2790,11 @@ class RemoteSessionController extends ChangeNotifier {
         if (ev == null) break;
         switch (ev.type) {
           case 1: // FirstFrameRendered
+            final log = _sessionDebugLog;
+            if (log != null) {
+              final timings = firstFrameTimings(ev.payload);
+              if (timings.isNotEmpty) log.record('first_frame_timing', timings);
+            }
             if (!_hasReceivedFirstFrame) {
               _onFirstFrameRendered();
               notifyListeners();
@@ -2940,7 +2970,7 @@ class RemoteSessionController extends ChangeNotifier {
       if (_sessionHandle == null || _disposed) return;
       final next = engine.getStats(_sessionHandle);
       if (next.sessionActive && _recovery.needsRestart(
-          _sessionHandle, next.transportRoute, _hasReceivedFirstFrame,
+          _sessionHandle, next.transportRoute, _hasReceivedFirstFrame || next.firstFrameRendered,
           switching: _relaySwitchPending)) {
         if (!_recoverStream() && !_cancelling) _fail(OsmiumI18n.current.connectionLost);
         return;
@@ -3118,9 +3148,17 @@ class RemoteSessionController extends ChangeNotifier {
         _sessionDebugLog?.record('display_rate', metrics);
         break;
       case NativeSurfaceChangedEvent(:final surfaceHandleId):
+        // Android can replay createSurface's original event after StartSession.
+        // Re-applying that surface would flush the first queued keyframe.
+        if (Platform.isAndroid && surfaceHandleId != 0 && surfaceHandleId == _surfaceHandleId) {
+          _sessionDebugLog?.record('surface_replay_skipped');
+          break;
+        }
         _surfaceHandleId = surfaceHandleId;
         engine.updateSurface(_sessionHandle, surfaceHandleId);
-        if (surfaceHandleId != 0) {
+        // Android UpdateSurface already requests a keyframe. A manual refresh
+        // here would immediately tear down the decoder a second time.
+        if (!Platform.isAndroid && surfaceHandleId != 0) {
           engine.requestIdr(_sessionHandle);
         }
         break;
