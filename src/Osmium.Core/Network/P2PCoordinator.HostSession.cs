@@ -1239,9 +1239,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 if (transportRoute is 2 or 3 && !relayOnly && hostMode != RemoteConnectionMode.DirectOnly)
                 {
-                    var (recoveryStunHost, recoveryStunPort) = GetStunEndpoint();
-                    NativeMethods.Osmium_ConfigureTransportP2pUpgrade(transport, 1, recoveryStunHost,
-                        recoveryStunPort, GetEffectiveRelayUpgradeInitialDelayMs(), GetEffectiveRelayUpgradeIntervalMs());
+                    ConfigureDirectStandby(transport);
                 }
                 if (!EffectiveAllowRemoteControl || (!viewOnly && !EffectiveAllowInputControl)) return;
                 lifetime.ThrowIfCancellationRequested();

@@ -1475,18 +1475,7 @@ namespace osmium::mobile
                     m_SweepHintIp != peerPublicIp || m_SweepHintPort1 != h1 || m_SweepHintPort2 != h2;
                 if (needFreshSweep)
                 {
-                    if (plan.mode == natpunch::PunchMode::BothEasySym)
-                    {
-                        m_PortSweep = std::make_unique<natpunch::PortSweep>(h1, h2, plan.peerPorts);
-                    }
-                    else
-                    {
-                        const bool prioritizeObservedRange = peerNat == natpunch::NatKind::SymHard &&
-                            (plan.mode == natpunch::PunchMode::SymToSymHard ||
-                             (m_BackgroundProbe && plan.mode == natpunch::PunchMode::SymToCone_ConeSide));
-                        m_PortSweep = std::make_unique<natpunch::PortSweep>(
-                            h1, h2, std::vector<uint16_t>{}, prioritizeObservedRange);
-                    }
+                    m_PortSweep = std::make_unique<natpunch::PortSweep>(h1, h2, plan, peerNat, m_BackgroundProbe);
                     m_SweepHintIp = peerPublicIp;
                     m_SweepHintPort1 = h1;
                     m_SweepHintPort2 = h2;
@@ -1606,6 +1595,7 @@ namespace osmium::mobile
             }
 
             uint64_t elapsed = now - tStart;
+            // Try predictions alongside the advertised candidates, never instead of them.
             const bool predictingPorts = !initialPeerPorts.empty() && elapsed < predictionEnd;
             if (predictingPorts && elapsed >= tStartNonLan && !receivedAck)
             {
@@ -1628,8 +1618,6 @@ namespace osmium::mobile
                     const auto& cand = peerCandidates[(nextBackgroundCandidate + i) % peerCandidates.size()];
                     if (cand.tier > 1 && elapsed < tStartNonLan) continue;
                     if (cand.tier == 2 && m_Sock6 < 0) continue;
-                    if (predictingPorts && cand.tier == 3 && cand.type != "pub4" && cand.addr.ss_family == AF_INET &&
-                        reinterpret_cast<const sockaddr_in*>(&cand.addr)->sin_addr.s_addr == peerPublicIp) continue;
                     if (receivedAck && cand.tier > bestTier) continue;
                     if (localNominated && cand.tier == bestTier) continue;
                     if (cand.addr.ss_family == AF_INET6)
@@ -2137,17 +2125,18 @@ namespace osmium::mobile
         if (m_Closed.load(std::memory_order_acquire) || IsHostCancelled()) return false;
         if (!peerNominated || bestSock < 0 || m_ProbeCancelled.load())
         {
+            m_NoPunchReply = !receivedPunch && !receivedAck;
             CloseExtraSockets();
             const std::string peerTypeSummary = SummarizeCandidateTypes(peerCandidates);
             const size_t sweepSockMul = (plan.mode == natpunch::PunchMode::SymToCone_ConeSide)
                                             ? 1U
                                             : std::max<size_t>(punchSocks.size(), 1U);
             LOGW("P2P punch attempt %d did not complete within %dms (local=%s/%s peer=%s mode=%s sameLan=%d "
-                 "peerTypes=%s txFail=%d txErr=%d rxErr=%d sweepProbes=%d)",
+                 "peerTypes=%s reply=%d ack=%d txFail=%d txErr=%d rxErr=%d sweepProbes=%d)",
                  attempt, punchTimeoutMs,
                  natpunch::NatKindName(m_LocalNat.kind), natpunch::NatFilteringName(m_LocalNat.filtering),
                  natpunch::NatKindName(peerNat), natpunch::PunchModeName(plan.mode), likelySameLan ? 1 : 0,
-                 peerTypeSummary.c_str(), txFailCount, lastTxErr, lastRxErr,
+                 peerTypeSummary.c_str(), receivedPunch, receivedAck, txFailCount, lastTxErr, lastRxErr,
                  sweepSent * static_cast<int>(sweepSockMul));
             return false;
         }
@@ -2253,8 +2242,9 @@ namespace osmium::mobile
     {
         std::unique_lock<std::mutex> upgradeLock(m_UpgradeMutex);
         if (!sessionToken || IsLanPath() || m_Closed.load(std::memory_order_acquire)) return false;
-        const bool stayOnRelay = m_LocalRole == proto::PeerRole::Client &&
-            (!m_RelayPreferred || m_AutomaticRelayRequested) && !m_RelayMode.load(std::memory_order_acquire);
+        if (m_LocalRole == proto::PeerRole::Client && (!m_RelayPreferred || m_AutomaticRelayRequested) &&
+            (GetPeerCaps() & proto::kPeerCapAdaptiveRoute) != 0 && !m_RelayMode.load(std::memory_order_acquire))
+            m_RelayRetry.OnFallback(NowMillis());
         m_RelayRebinding.store(true, std::memory_order_release);
         if (m_ActiveUpgradeProbe) m_ActiveUpgradeProbe->m_ProbeCancelled.store(true, std::memory_order_release);
         StopKcp();
@@ -2297,7 +2287,6 @@ namespace osmium::mobile
             m_RelayDropSendQueue.clear();
         }
 
-        if (stayOnRelay) m_UpgradeDeclined = true;
         m_AutomaticRelayRequested = false;
         SwitchMediaPath(static_cast<int32_t>(TransportRoute::CloudRelay), true);
         m_Connected.store(true, std::memory_order_release);
@@ -2305,8 +2294,6 @@ namespace osmium::mobile
         LOGI("Cloud Relay enabled: %s", label ? label : "HTTPS");
         upgradeLock.unlock();
         m_UpgradeCv.notify_all();
-        if (stayOnRelay && (GetPeerCaps() & proto::kPeerCapAdaptiveRoute) != 0)
-            SendUpgradeControl(proto::P2pUpgradeOp::Decline, 0, sessionToken, "");
         MaybeStartUpgradeLoop();
         return true;
     }
@@ -2460,9 +2447,10 @@ namespace osmium::mobile
         return true;
     }
 
-    void MobileTransport::SwitchMediaPath(int32_t route, bool resetPacketTotals)
+    void MobileTransport::SwitchMediaPath(int32_t route, bool resetPacketTotals, relaypath::FirstDirectPacket* first)
     {
         std::lock_guard<std::mutex> lock(m_RecvCryptoMutex);
+        m_FirstDirect.Publish(first);
         m_FirstRecvSeq = m_MaxRecvSeq = m_RecvWindowMask = 0;
         m_WinStartMs = m_WinRecv = m_WinLost = m_PrevWinRecv = m_PrevWinLost = 0;
         if (resetPacketTotals)
@@ -3237,6 +3225,17 @@ namespace osmium::mobile
         TickDirectPath();
         if (m_RelayMode.load(std::memory_order_acquire)) return 0;
 
+        if (m_FirstDirect.Take(m_RecvCryptoMutex, outPlain, wireSequence))
+        {
+            if (outPlain[0] == static_cast<uint8_t>(proto::AppPacketType::KcpSegment))
+            {
+                auto raw = std::move(outPlain);
+                if (!HandleIncomingKcpSegment(raw.data() + sizeof(proto::AppPacketHeader),
+                        raw.size() - sizeof(proto::AppPacketHeader), outPlain)) return 0;
+            }
+            return 1;
+        }
+
         const int activeSock = m_ActiveSock.load(std::memory_order_acquire);
         if (activeSock < 0)
             return m_RelayRebinding.load(std::memory_order_acquire) || m_RelayMode.load(std::memory_order_acquire) ? 0 : -1;
@@ -3324,7 +3323,21 @@ namespace osmium::mobile
             if (m_RelayMode.load(std::memory_order_acquire) ||
                 m_ActiveSock.load(std::memory_order_acquire) != activeSock) return 0;
             // The peer may already be using the session key on this socket.
-            // Ignore its media without feeding it to the probe decoder or starving the standby timer.
+            // Keep the first authenticated session packet when the peer has no commit echo.
+            if (handoff && !m_ProbeFeedback.echo && handoff->m_RelayMode.load())
+            {
+                // A small session packet can have the same size as a probe.
+                if (static_cast<size_t>(n) == sizeof(proto::EncryptedFrameHeader) + sizeof(proto::P2pStandbyPayload) &&
+                    DecryptFrame(wireBuf, static_cast<size_t>(n), outPlain, false))
+                    return static_cast<int>(outPlain.size());
+                if ((!udpConn && !IsSameAddr(from, m_PeerAddr)) ||
+                    !handoff->DecryptFrame(wireBuf, static_cast<size_t>(n), outPlain, false) ||
+                    outPlain.size() < sizeof(proto::AppPacketHeader) ||
+                    outPlain[0] == static_cast<uint8_t>(proto::AppPacketType::P2pUpgradeControl)) return 0;
+                m_FirstDirect.sequence = ReadWireSequence(wireBuf);
+                m_FirstDirect.bytes = std::move(outPlain);
+                return 1;
+            }
             if (handoff && static_cast<size_t>(n) != sizeof(proto::EncryptedFrameHeader) + sizeof(proto::P2pStandbyPayload))
             {
                 if (static_cast<size_t>(n) == sizeof(proto::EncryptedFrameHeader) + sizeof(proto::P2pUpgradeHeader) &&
@@ -3518,12 +3531,20 @@ namespace osmium::mobile
     {
         {
             std::lock_guard<std::mutex> lock(m_UpgradeMutex);
+            // Reapplying an active relay configuration after an interface
+            // change invalidates the old path's backoff, not user preferences.
+            if (enabled && m_UpgradeEnabled && m_RelayMode.load() && !m_RelayPreferred)
+            {
+                m_RelayRetry = {};
+                m_ResumeProbeNow = true;
+            }
             m_UpgradeEnabled = enabled;
             m_UpgradeStunHost = (stunHost && *stunHost) ? stunHost : "";
             m_UpgradeStunPort = stunPort;
             m_UpgradeInitialDelayMs = std::max(50, initialDelayMs);
             m_UpgradeIntervalMs = std::max(100, intervalMs);
         }
+        m_UpgradeCv.notify_all();
         if (enabled)
         {
             MaybeStartUpgradeLoop();
@@ -3554,7 +3575,7 @@ namespace osmium::mobile
             {
                 // An explicit request to leave the relay overrides earlier automatic declines.
                 m_UpgradeDeclined = false;
-                m_RelayCycles = {};
+                m_RelayRetry = {};
                 m_ResumeProbeNow = true;
             }
             m_ResumeDirectRequested = !enabled && (resumeDirect || m_ResumeDirectRequested);
@@ -3577,9 +3598,8 @@ namespace osmium::mobile
             if (standbyRx != 0 && NowMillis() - standbyRx < relaypath::kStandbyFreshMs)
             {
                 const auto epoch = m_RelayEpoch.load(std::memory_order_acquire);
-                const uint8_t flags = automaticFallback ? proto::kP2pUpgradeFlagStayOnRelay : 0;
-                if (SendUpgradeControl(proto::P2pUpgradeOp::ReturnToRelay, epoch, sessionToken, "", true, flags))
-                    ReturnToRelay(epoch, automaticFallback);
+                if (SendUpgradeControl(proto::P2pUpgradeOp::ReturnToRelay, epoch, sessionToken, "", true))
+                    ReturnToRelay(epoch, false);
             }
         }
         if (m_RelayMode.load(std::memory_order_acquire)) return static_cast<int32_t>(TransportRoute::CloudRelay);
@@ -3709,7 +3729,9 @@ namespace osmium::mobile
             },
             [&](std::vector<uint8_t>& received) { return probe.ReceiveEncrypted(received, 4); },
             [&] { return m_Closed.load(std::memory_order_acquire) || probe.m_ProbeCancelled.load(); },
-            UsesPersistentRoutes());
+            UsesPersistentRoutes(), m_RelayMode.load() ? GetCongestionFeedbackLossX100() : -1,
+            m_RelayMode.load() ? GetLastRttMs() : 0, m_LocalRole == proto::PeerRole::Host,
+            &probe.m_ProbeFeedback);
         LOGI("Direct media-sized probe: %s", passed ? "passed" : "failed; keeping relay");
         return passed;
     }
@@ -3759,9 +3781,33 @@ namespace osmium::mobile
             [&] { return !m_Closed.load(std::memory_order_acquire) &&
                          !probe.m_ProbeCancelled.load() && GetRoute() == fromRoute; },
             [&](uint64_t seen) { m_DirectStandbyRxMs.store(seen, std::memory_order_relaxed); },
-            readyToLeaveRelay ? nullptr : probe.m_SessionToken, m_StandbyPolicy);
+            readyToLeaveRelay && !probe.m_ProbeFeedback.echo ? nullptr : probe.m_SessionToken,
+            m_StandbyPolicy, readyToLeaveRelay ? probe.m_ProbeFeedback.rttP90 : 0, &probe.m_FirstDirect);
         m_DirectStandbyRxMs.store(0, std::memory_order_relaxed);
         return shouldPromote;
+    }
+
+    bool MobileTransport::FinishUpgrade(MobileTransport& probe, int32_t fromRoute, uint16_t round, bool confirmOnCandidate)
+    {
+        const bool ready = confirmOnCandidate ? WaitForAlternateDirect(probe, fromRoute)
+                                              : ConfirmProbeOnRelay(round, probe.m_SessionToken);
+        if (ready && PromoteFromProbeTransport(probe, fromRoute, round)) return true;
+
+        // An older peer may have already switched before its first packet
+        // reached us. Cancel only that round on the original relay.
+        if (UsesPersistentRoutes() && !probe.m_ProbeFeedback.echo &&
+            fromRoute == static_cast<int32_t>(TransportRoute::CloudRelay))
+        {
+            uint8_t token[16];
+            {
+                std::lock_guard<std::mutex> lock(m_UpgradeMutex);
+                if (m_UpgradeStop || !m_RelayMode.load() || m_ActiveUpgradeProbe.get() != &probe ||
+                    (probe.m_ProbeCancelled.load() && !m_RelayPreferred)) return false;
+                std::memcpy(token, m_SessionToken, sizeof(token));
+            }
+            SendUpgradeControl(proto::P2pUpgradeOp::ReturnToRelay, round, token, "", true);
+        }
+        return false;
     }
 
     void MobileTransport::TickDirectPath()
@@ -3826,9 +3872,8 @@ namespace osmium::mobile
             badSince != 0 && now < badSince + 3200) return;
 
         const auto epoch = m_RelayEpoch.load(std::memory_order_acquire);
-        if (SendUpgradeControl(proto::P2pUpgradeOp::ReturnToRelay, epoch, m_SessionToken, "", true,
-                               proto::kP2pUpgradeFlagStayOnRelay))
-            ReturnToRelay(epoch, true);
+        if (SendUpgradeControl(proto::P2pUpgradeOp::ReturnToRelay, epoch, m_SessionToken, "", true))
+            ReturnToRelay(epoch, false);
     }
 
     void MobileTransport::ReturnToRelay(uint16_t epoch, bool stayOnRelay)
@@ -3837,13 +3882,9 @@ namespace osmium::mobile
             std::lock_guard<std::mutex> lock(m_UpgradeMutex);
             if (IsLanPath() || m_RelayMode.load(std::memory_order_acquire) ||
                 m_DirectPromotedAt.load(std::memory_order_acquire) == 0 || epoch != m_RelayEpoch.load(std::memory_order_acquire)) return;
-#if defined(__ANDROID__) || defined(OSMIUM_IOS_CLIENT) || defined(OSMIUM_OHOS_CLIENT)
-            const bool useCycleBudget = !ManagesDirectRecovery();
-#else
-            const bool useCycleBudget = true;
-#endif
-            if (stayOnRelay || (useCycleBudget && m_RelayCycles.RecordReturn(UsesPersistentRoutes())))
-                m_UpgradeDeclined = true;
+            if (stayOnRelay) m_UpgradeDeclined = true;
+            else if (m_LocalRole == proto::PeerRole::Client && (!m_RelayPreferred || m_AutomaticRelayRequested))
+                m_RelayRetry.OnFallback(NowMillis());
             m_AutomaticRelayRequested = false;
             if (m_ActiveUpgradeProbe) m_ActiveUpgradeProbe->m_ProbeCancelled.store(true);
             m_DirectPromotedAt.store(0, std::memory_order_release);
@@ -3949,7 +3990,7 @@ namespace osmium::mobile
         }
         m_DirectStandbyRxMs.store(0, std::memory_order_relaxed);
         m_DirectBadSince.store(0, std::memory_order_release);
-        SwitchMediaPath(wonRoute);
+        SwitchMediaPath(wonRoute, false, &probe.m_FirstDirect);
         m_RelayRecvCv.notify_all();
         {
             std::lock_guard<std::mutex> lock(m_RelaySendMutex);
@@ -3968,7 +4009,7 @@ namespace osmium::mobile
         SendRawEncrypted(proto::AppPacketType::Ping, &ping, sizeof(ping));
         SendRawEncrypted(proto::AppPacketType::Ping, &ping, sizeof(ping));
 
-        if (UsesPersistentRoutes() && fromRoute != static_cast<int32_t>(TransportRoute::CloudRelay))
+        if (UsesPersistentRoutes() && (probe.m_ProbeFeedback.echo || fromRoute != static_cast<int32_t>(TransportRoute::CloudRelay)))
         {
             relaypath::AnnounceDirectCommit(round, probe.m_SessionToken,
                 [&](const proto::P2pUpgradeHeader& commit)
@@ -4071,7 +4112,7 @@ namespace osmium::mobile
                 if ((hdr->flags & proto::kP2pUpgradeFlagResumeDirect) != 0)
                 {
                     m_UpgradeDeclined = false;
-                    m_RelayCycles = {};
+                    m_RelayRetry = {};
                     // A restarted client loop numbers its rounds from one again.
                     m_LastHostProbeRound = 0;
                 }
@@ -4101,6 +4142,7 @@ namespace osmium::mobile
             uint8_t tok[16];
             memcpy(tok, hdr->probeToken, 16);
             const uint16_t roundId = hdr->roundId;
+            const int delayMs = fromRelay ? relaypath::PunchTiming::HostDelayMs(hdr->flags) : 0;
             std::lock_guard<std::mutex> lock(m_UpgradeMutex);
             if (m_UpgradeStop || m_Closed.load(std::memory_order_acquire) ||
                 GetRoute() != fromRoute)
@@ -4108,7 +4150,7 @@ namespace osmium::mobile
                 m_HostUpgradeRunning = false;
                 return;
             }
-            m_HostUpgradeThread = std::thread([this, roundId, tok, candJson = std::move(candJson),
+            m_HostUpgradeThread = std::thread([this, roundId, tok, delayMs, candJson = std::move(candJson),
                                                 stunHost, stunPort, fromRoute]()
             {
                 auto clearRunning = [&]()
@@ -4156,6 +4198,7 @@ namespace osmium::mobile
                     return;
                 }
 
+                probe->m_PunchDelayMs.store(delayMs);
                 int32_t route = 0;
                 std::string ep;
                 probe->SetHostRole();
@@ -4164,14 +4207,9 @@ namespace osmium::mobile
                     GetRoute() == fromRoute)
                 {
                     const bool confirmOnCandidate = UsesPersistentRoutes();
-                    const bool verified = VerifyProbeDirectEncrypted(*probe, confirmOnCandidate);
                     budget.unlock();
-                    if (verified &&
-                        (confirmOnCandidate ? WaitForAlternateDirect(*probe, fromRoute) :
-                            ConfirmProbeOnRelay(roundId, tok)))
-                    {
-                        PromoteFromProbeTransport(*probe, fromRoute, roundId);
-                    }
+                    const bool verified = VerifyProbeDirectEncrypted(*probe, confirmOnCandidate);
+                    if (verified) FinishUpgrade(*probe, fromRoute, roundId, confirmOnCandidate);
                 }
                 probe->Close();
                 clearRunning();
@@ -4189,6 +4227,7 @@ namespace osmium::mobile
         const bool persistent = UsesPersistentRoutes();
         uint16_t roundId = 0;
         unsigned failures = 0;
+        unsigned silentRounds = 0;
         int32_t previousRoute = 0;
         while (persistent || roundId < 6)
         {
@@ -4198,39 +4237,42 @@ namespace osmium::mobile
             bool resumeDirect = false;
             std::string stunHost;
             uint16_t stunPort = 0;
+            std::unique_lock<std::mutex> budget(relaypath::BackgroundPunchMutex(proto::PeerRole::Client),
+                                                std::defer_lock);
             int32_t waitMs = 0;
             {
                 std::unique_lock<std::mutex> lock(m_UpgradeMutex);
                 m_UpgradeCv.wait(lock, [this]
                 {
                     const bool relay = m_RelayMode.load(std::memory_order_acquire);
-                    return m_UpgradeStop || m_UpgradeDeclined || m_Closed.load(std::memory_order_acquire) ||
+                    return !m_UpgradeEnabled || m_UpgradeStop || m_UpgradeDeclined || m_Closed.load(std::memory_order_acquire) ||
                         (relay ? !m_RelayPreferred : CanStartProbe(false));
                 });
-                if (m_UpgradeStop || m_UpgradeDeclined || m_Closed.load(std::memory_order_acquire) || IsLanPath()) break;
+                if (!m_UpgradeEnabled || m_UpgradeStop || m_UpgradeDeclined || m_Closed.load(std::memory_order_acquire) || IsLanPath()) break;
                 fromRoute = GetRoute();
                 fromRelay = fromRoute == static_cast<int32_t>(TransportRoute::CloudRelay);
 #if defined(__ANDROID__) || defined(OSMIUM_IOS_CLIENT) || defined(OSMIUM_OHOS_CLIENT)
                 if (persistent && m_Ipv4StandbyEnabled.load(std::memory_order_acquire) &&
                     fromRoute == static_cast<int32_t>(TransportRoute::PublicIPv6))
                     m_Ipv4StandbyActive.store(true, std::memory_order_release);
-                ipv4Standby = m_Ipv4StandbyActive.load(std::memory_order_acquire);
+                ipv4Standby = !fromRelay && m_Ipv4StandbyActive.load(std::memory_order_acquire);
 #endif
                 const bool firstOnRoute = fromRoute != previousRoute;
-                if (firstOnRoute) failures = 0;
+                if (firstOnRoute) failures = silentRounds = 0;
                 waitMs = persistent
                     ? (firstOnRoute ? (std::max)(m_UpgradeInitialDelayMs, fromRelay ? 1000 : 3500)
                                     : relaypath::RetryDelayMs(m_UpgradeIntervalMs, failures > 0 ? failures - 1 : 0))
                     : (roundId == 0 ? m_UpgradeInitialDelayMs : m_UpgradeIntervalMs);
                 if (ipv4Standby) waitMs = firstOnRoute ? 0 : (1500 << std::min(failures, 3U));
+                if (fromRelay) waitMs = m_RelayRetry.DelayMs(NowMillis(), waitMs);
                 if (std::exchange(m_ResumeProbeNow, false))
                 {
-                    failures = 0;
+                    failures = silentRounds = 0;
                     waitMs = (std::min)(waitMs, 1000);
                 }
                 auto stopped = [this, fromRoute]
                 {
-                    return m_UpgradeStop || m_UpgradeDeclined || m_Closed.load(std::memory_order_acquire) ||
+                    return !m_UpgradeEnabled || m_UpgradeStop || m_UpgradeDeclined || m_Closed.load(std::memory_order_acquire) ||
                         (m_RelayPreferred && fromRoute == static_cast<int32_t>(TransportRoute::CloudRelay)) ||
                         GetRoute() != fromRoute;
                 };
@@ -4243,6 +4285,10 @@ namespace osmium::mobile
                     return stopped() || m_ResumeProbeNow || (!fromRelay && firstOnRoute &&
                         m_DirectBadSince.load(std::memory_order_acquire) != 0);
                 });
+                // A busy local puncher is not a failed network attempt.
+                while (!stopped() && !budget.try_lock())
+                    m_UpgradeCv.wait_for(lock, std::chrono::milliseconds(250), stopped);
+                if (m_ResumeProbeNow) failures = silentRounds = 0;
                 m_ResumeProbeNow = false;
                 if (stopped())
                 {
@@ -4264,15 +4310,11 @@ namespace osmium::mobile
                 m_UpgradeAnswerCandidates.clear();
             }
 
-            std::unique_lock<std::mutex> budget(relaypath::BackgroundPunchMutex(proto::PeerRole::Client),
-                                                std::try_to_lock);
-            if (!budget.owns_lock()) continue;
-
             auto probe = std::make_shared<MobileTransport>(m_EnableIPv6Direct);
             probe->m_BackgroundProbe = true;
             {
                 std::lock_guard<std::mutex> lock(m_UpgradeMutex);
-                if (m_UpgradeStop || m_UpgradeDeclined || m_Closed.load(std::memory_order_acquire)) break;
+                if (!m_UpgradeEnabled || m_UpgradeStop || m_UpgradeDeclined || m_Closed.load(std::memory_order_acquire)) break;
                 if (GetRoute() != fromRoute) continue;
                 m_ActiveUpgradeProbe = probe;
 #if defined(__ANDROID__) || defined(OSMIUM_IOS_CLIENT) || defined(OSMIUM_OHOS_CLIENT)
@@ -4301,7 +4343,9 @@ namespace osmium::mobile
             }
 
             LOGI("Background %s probe round %u", ipv4Standby ? "IPv4 standby" : "P2P", roundId);
-            const auto flags = static_cast<uint8_t>((ipv4Standby ? proto::kP2pUpgradeFlagIpv4Standby : 0) |
+            const auto timing = fromRelay && persistent
+                ? relaypath::PunchTiming::ForRelay(GetLastRttMs(), silentRounds) : relaypath::PunchTiming{};
+            const auto flags = static_cast<uint8_t>(timing.offerFlags | (ipv4Standby ? proto::kP2pUpgradeFlagIpv4Standby : 0) |
                 (resumeDirect ? proto::kP2pUpgradeFlagResumeDirect : 0));
             if (!SendUpgradeControl(proto::P2pUpgradeOp::Offer, roundId, probeToken, clientCands, false, flags))
             {
@@ -4346,18 +4390,16 @@ namespace osmium::mobile
                 }
                 int32_t route = 0;
                 std::string ep;
+                probe->SetPunchHint(timing.clientDelayMs, false);
                 if (!hostCands.empty() && probe->ConnectPeerP2P(probeToken, hostCands.c_str(), 2200, route, ep) &&
                     !m_Closed.load(std::memory_order_acquire) &&
                     GetRoute() == fromRoute)
                 {
                     const bool confirmOnCandidate = UsesPersistentRoutes();
-                    const bool verified = VerifyProbeDirectEncrypted(*probe, confirmOnCandidate);
                     budget.unlock();
+                    const bool verified = VerifyProbeDirectEncrypted(*probe, confirmOnCandidate);
                     if (verified && ipv4Standby) LOGI("IPv4 P2P standby verified (round=%u)", roundId);
-                    if (verified &&
-                        (confirmOnCandidate ? WaitForAlternateDirect(*probe, fromRoute) :
-                            ConfirmProbeOnRelay(roundId, probeToken)) &&
-                        PromoteFromProbeTransport(*probe, fromRoute, roundId))
+                    if (verified && FinishUpgrade(*probe, fromRoute, roundId, confirmOnCandidate))
                     {
                         probe->Close();
                         std::lock_guard<std::mutex> lock(m_UpgradeMutex);
@@ -4368,6 +4410,7 @@ namespace osmium::mobile
                         continue;
                     }
                 }
+                silentRounds = probe->m_NoPunchReply ? silentRounds + 1 : 0;
             }
 
             probe->Close();

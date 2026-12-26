@@ -95,7 +95,7 @@ namespace osmium
 
 
         void ConfigureP2pUpgrade(
-            bool enabled,
+            int32_t mode,
             const char* stunHost,
             uint16_t stunPort,
             int32_t initialDelayMs = 38000,
@@ -201,6 +201,7 @@ namespace osmium
         bool VerifyProbeDirectEncrypted(OsmiumTransport& probe, bool separateKey);
         bool ConfirmProbeOnRelay(uint16_t round, const uint8_t token[16]);
         bool WaitForAlternateDirect(OsmiumTransport& probe, int32_t fromRoute);
+        bool FinishUpgrade(OsmiumTransport& probe, int32_t fromRoute, uint16_t round, bool confirmOnCandidate);
         bool UsesPersistentRoutes() const;
         bool CanStartProbe(bool fromRelay) const
         {
@@ -234,7 +235,8 @@ namespace osmium
         bool DecryptFrame(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain, bool viaRelay);
         bool UnframePlaintext(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain, bool viaRelay);
         bool RecordReceivedSequence(uint64_t seq, bool viaRelay);
-        void SwitchMediaPath(int32_t route, bool resetPacketTotals = false);
+        void SwitchMediaPath(int32_t route, bool resetPacketTotals = false,
+                             relaypath::FirstDirectPacket* first = nullptr);
         void RefreshSessionKeyForRole();
         bool SendRawEncrypted(proto::AppPacketType pktType, const void* payload, size_t payloadLen,
                               bool forceRelay = false);
@@ -295,6 +297,7 @@ namespace osmium
 
         std::mutex m_SendMutex;
         std::mutex m_RecvCryptoMutex;
+        relaypath::FirstDirectPacket m_FirstDirect;
 
         std::atomic<uint64_t> m_SendSequence{1};
         uint8_t m_NoncePrefix[4]{};
@@ -367,6 +370,8 @@ namespace osmium
         std::atomic<uint64_t> m_DirectBadSince{0};
         bool m_QualityProbe = false;
         bool m_BackgroundProbe = false;
+        bool m_NoPunchReply = false;
+        relaypath::ProbeFeedback m_ProbeFeedback;
         std::atomic<bool> m_ProbeCancelled{false};
         std::atomic<uint64_t> m_DirectStandbyRxMs{0};
         std::atomic<uint16_t> m_RelayEpoch{0};
@@ -386,13 +391,14 @@ namespace osmium
         std::condition_variable m_UpgradeCv;
         relaypath::StandbyPolicy m_StandbyPolicy;
         bool m_UpgradeEnabled = false;
+        bool m_StandbyOnly = false;
         bool m_RelayPreferred = false;
         bool m_UpgradeStop = false;
         bool m_UpgradeDeclined = false;
         bool m_ResumeDirectRequested = false;
         bool m_ResumeProbeNow = false;
         std::atomic<bool> m_UpgradeLoopRunning{false};
-        relaypath::RelayCycleBudget m_RelayCycles;
+        relaypath::RelayRetry m_RelayRetry;
         uint16_t m_LastHostProbeRound = 0;
         bool m_HostUpgradeRunning = false;
         std::string m_UpgradeStunHost;

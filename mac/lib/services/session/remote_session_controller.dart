@@ -565,6 +565,7 @@ class RemoteSessionController extends ChangeNotifier {
   Timer? _statsTimer;
   Timer? _mainlandP2pTimer;
   bool _relaySwitchPending = false;
+  void Function()? _refreshRelayProbe;
   Timer? _firstFrameTimer;
 
   bool _mappingEncrypted=false;
@@ -744,7 +745,7 @@ class RemoteSessionController extends ChangeNotifier {
     final epoch = ++_connectEpoch;
     _attemptNetwork = _recovery.revision;
     _recovery.watch(_networkChanged);
-    var relayOnly = !req.fileTransferOnly && (_settings.relayOnly || _recovery.relayPinned);
+    var relayOnly = !req.fileTransferOnly && _settings.relayOnly;
     _cancelling = false;
     _request = req;
     _hostName = req.targetDeviceName;
@@ -1391,7 +1392,7 @@ class RemoteSessionController extends ChangeNotifier {
         return true;
       }
 
-      engine.configureTransportP2pUpgrade(
+      void configureUpgrade() => engine.configureTransportP2pUpgrade(
         transport: _transportHandle!,
         enabled: !req.fileTransferOnly && !relayOnly,
         stunHost: relayOnly ? null : stunHost,
@@ -1399,6 +1400,8 @@ class RemoteSessionController extends ChangeNotifier {
         initialDelayMs: 1000,
         intervalMs: 15000,
       );
+      configureUpgrade();
+      _refreshRelayProbe = !req.fileTransferOnly && !relayOnly ? configureUpgrade : null;
 
       if (!req.fileTransferOnly) {
         preSurfaceFuture = platformBridge.createSurface(
@@ -2712,7 +2715,12 @@ class RemoteSessionController extends ChangeNotifier {
     Future<void>.delayed(const Duration(milliseconds: 850), () {
       if (_isStale(epoch) || revision != _recovery.revision) return;
       if (_phase == SessionPhase.streaming && _sessionHandle != null) {
-        if (SessionRecovery.silent(_sessionHandle)) _recoverStream();
+        if (SessionRecovery.silent(_sessionHandle)) {
+          _recoverStream();
+        } else if (_attemptNetwork != revision) {
+          _attemptNetwork = revision;
+          if (_isVideoOnRelay && !_relaySwitchPending) _refreshRelayProbe?.call();
+        }
       } else if (_attemptNetwork != revision && _request?.lanPeer == null &&
           (_phase == SessionPhase.negotiatingTransport || _phase == SessionPhase.connectingRelay)) {
         _retryNetwork();
@@ -2759,9 +2767,6 @@ class RemoteSessionController extends ChangeNotifier {
     final wait = _recovery.nextDelay(cooldownMs: cooldownMs, paired: paired);
     if (wait == null) return false;
     final generation = _recovery.generation;
-    if (!paired && !req.fileTransferOnly && engine.getTransportRoute(_transportHandle) == 4) {
-      _recovery.relayPinned = true;
-    }
     if (_sessionHandle != null) {
       engine.releaseHeldInput(_sessionHandle, includeKeys: true);
     }
@@ -3576,6 +3581,7 @@ class RemoteSessionController extends ChangeNotifier {
     _relayWs = null;
 
     final transport = _transportHandle;
+    _refreshRelayProbe = null;
     _transportHandle = null;
     if (transport != null) {
       // An Isolate.run FFI call may still hold this transport. Defer the

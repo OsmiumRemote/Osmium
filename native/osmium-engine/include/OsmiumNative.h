@@ -349,6 +349,7 @@ OSMIUM_API void Osmium_SetNatPunchConservative(int32_t enabled);
 OSMIUM_API void Osmium_SetAdvancedTuning(const OsmiumAdvancedTuning* tuning);
 
 
+// enabled: 0 = off, 1 = all paths, 2 = direct standby only.
 OSMIUM_API void Osmium_ConfigureTransportP2pUpgrade(
     void* transport, int32_t enabled, const char* stunHost, uint16_t stunPort,
     int32_t initialDelayMs, int32_t intervalMs);

@@ -865,8 +865,7 @@ class RemoteSessionController extends ChangeNotifier {
         });
     }
     var relayOnly = connectionMode == RemoteConnectionMode.relayOnly ||
-        (_recovery.relayPinned && connectionMode == RemoteConnectionMode.auto &&
-            _settings.automaticRelayFallback);
+        (_recovery.relayPinned && connectionMode == RemoteConnectionMode.auto);
     // "Direct only" must not punch through NAT; punch-only and direct-only may
     // never fall back to the cloud relay — until the strict window runs out.
     var punchEnabled = connectionMode != RemoteConnectionMode.directOnly;
@@ -1580,14 +1579,7 @@ class RemoteSessionController extends ChangeNotifier {
       );
       _upgradeStunHost = stunHost;
       _upgradeStunPort = stunPort;
-      engine.configureTransportP2pUpgrade(
-        transport: _transportHandle!,
-        enabled: !relayOnly,
-        stunHost: relayOnly ? null : stunHost,
-        stunPort: relayOnly ? 0 : stunPort,
-        initialDelayMs: 1000,
-        intervalMs: 15000,
-      );
+      _configureUpgrade(_transportHandle!, !relayOnly);
 
       preSurfaceFuture = platformBridge.createSurface(
         width: effectiveSettings.desiredWidth > 0
@@ -2068,6 +2060,17 @@ class RemoteSessionController extends ChangeNotifier {
   Future<void> setRelayPreferred(bool enabled) =>
       enabled || !_isVideoOnRelay ? _switchVideoRelay(enabled) : _leaveVideoRelay();
 
+  void _configureUpgrade(Pointer<Void> transport, bool enabled) {
+    engine.configureTransportP2pUpgrade(
+      transport: transport,
+      enabled: enabled,
+      stunHost: enabled ? _upgradeStunHost : null,
+      stunPort: enabled ? _upgradeStunPort : 0,
+      initialDelayMs: 1000,
+      intervalMs: 15000,
+    );
+  }
+
   /// The user's choice in the session overrides the relay-only setting and any
   /// earlier automatic fallback, so ask both ends to probe a direct path again.
   Future<void> _leaveVideoRelay() async {
@@ -2082,17 +2085,11 @@ class RemoteSessionController extends ChangeNotifier {
     _relaySwitchPending = true;
     _leavingRelay = true;
     _relayPreferred = false;
+    _recovery.relayPinned = false;
     notifyListeners();
     if (_directUpgradeOff) {
       _directUpgradeOff = false;
-      engine.configureTransportP2pUpgrade(
-        transport: transport,
-        enabled: true,
-        stunHost: _upgradeStunHost,
-        stunPort: _upgradeStunPort,
-        initialDelayMs: 1000,
-        intervalMs: 15000,
-      );
+      _configureUpgrade(transport, true);
     }
     var route = engine.resumeDirectTransport(transport);
     for (var i = 0; i < 80 && route == 4 && !aborted(); ++i) {
@@ -2251,7 +2248,10 @@ class RemoteSessionController extends ChangeNotifier {
           engine.setTransportRelayPreference(transport, automatic && _relayPreferred);
         }
         if (switched) {
-          if (!automatic) _relayPreferred = enabled;
+          if (!automatic) {
+            _relayPreferred = enabled;
+            _recovery.relayPinned = enabled;
+          }
           if (enabled && !wasOnRelay) {
             _watchVideoRoute(epoch, transport, startedOnRelay: !automatic);
             if (automatic) {
@@ -3309,7 +3309,14 @@ class RemoteSessionController extends ChangeNotifier {
     Future<void>.delayed(const Duration(milliseconds: 850), () {
       if (_isStale(epoch) || revision != _recovery.revision) return;
       if (_phase == SessionPhase.streaming && _sessionHandle != null) {
-        if (SessionRecovery.silent(_sessionHandle)) _recoverStream();
+        if (SessionRecovery.silent(_sessionHandle)) {
+          _recoverStream();
+        } else if (_attemptNetwork != revision) {
+          _attemptNetwork = revision;
+          if (_isVideoOnRelay && !_relaySwitchPending && !_relayPreferred && !_directUpgradeOff) {
+            _configureUpgrade(_transportHandle!, true);
+          }
+        }
       } else if (_attemptNetwork != revision && _request?.lanPeer == null &&
           (_phase == SessionPhase.negotiatingTransport || _phase == SessionPhase.connectingRelay)) {
         _retryNetwork();
@@ -3376,9 +3383,6 @@ class RemoteSessionController extends ChangeNotifier {
     final wait = _recovery.nextDelay(cooldownMs: cooldownMs, paired: paired);
     if (wait == null) return false;
     final generation = _recovery.generation;
-    if (!paired && engine.getTransportRoute(_transportHandle) == 4) {
-      _recovery.relayPinned = true;
-    }
     if (_sessionHandle != null) {
       _releasePhysicalKeys();
       _releaseMouseButtons();
